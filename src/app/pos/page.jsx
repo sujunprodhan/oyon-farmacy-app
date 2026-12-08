@@ -1,0 +1,31 @@
+import { Suspense } from 'react';
+import { redirect } from 'next/navigation';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/authOptions';
+import { getProduct } from '@/actions/server/product';
+import PosTerminal from '@/components/PosTerminal';
+import { PosSkeleton } from '@/components/ui/Skeleton';
+
+async function PosContent() {
+  const session = await getServerSession(authOptions);
+  if (!session?.user) {
+    redirect('/login');
+  }
+
+  const medicines = await getProduct();
+
+  return (
+    <PosTerminal
+      initialMedicines={medicines || []}
+      shopName={session.user.shopName || 'Oyon Pharmacy'}
+    />
+  );
+}
+
+export default function PosPage() {
+  return (
+    <Suspense fallback={<PosSkeleton />}>
+      <PosContent />
+    </Suspense>
+  );
+}

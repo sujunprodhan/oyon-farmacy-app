@@ -1,0 +1,168 @@
+'use server';
+
+import { ObjectId } from 'mongodb';
+import { revalidatePath } from 'next/cache';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/authOptions';
+import { collection, dbConnect } from '@/lib/dbConnect';
+
+const requireAdmin = async () => {
+  const session = await getServerSession(authOptions);
+  if (!session?.user) {
+    return { ok: false, message: 'Please log in first.' };
+  }
+  if (session.user.role !== 'admin') {
+    return { ok: false, message: 'Only Admin can manage medicine inventory.' };
+  }
+  return { ok: true, session };
+};
+
+const parseMedicineFields = (data) => {
+  const cleanName = data.name?.trim();
+  const numPrice = Number(data.price);
+  const numStock = Number(data.stock);
+
+  if (!cleanName || Number.isNaN(numPrice) || numPrice < 0 || Number.isNaN(numStock) || numStock < 0) {
+    return { error: 'Valid medicine name, price, and stock are required.' };
+  }
+
+  return {
+    fields: {
+      name: cleanName,
+      companyName: data.companyName?.trim() || '',
+      genericName: data.genericName?.trim() || '',
+      category: data.category?.trim() || 'Tablet',
+      mg: data.mg?.trim() || '',
+      unit: data.unit?.trim() || 'Pcs',
+      price: numPrice,
+      stock: numStock,
+      expiryDate: data.expiryDate || '',
+    },
+  };
+};
+
+const revalidateAll = () => {
+  revalidatePath('/dashboard');
+  revalidatePath('/pos');
+  revalidatePath('/product');
+};
+
+/**
+ * Admin only: adds a new medicine to the PRODUCT collection.
+ */
+export const addMedicine = async (data) => {
+  try {
+    const auth = await requireAdmin();
+    if (!auth.ok) return auth;
+
+    const { error, fields } = parseMedicineFields(data);
+    if (error) return { ok: false, message: error };
+
+    const doc = {
+      ...fields,
+      addedBy: auth.session.user.id,
+      createdAt: new Date(),
+    };
+
+    const res = await dbConnect(collection.PRODUCT).insertOne(doc);
+    revalidateAll();
+
+    return {
+      ok: true,
+      message: 'Medicine added successfully.',
+      medicine: JSON.parse(JSON.stringify({ ...doc, _id: res.insertedId })),
+    };
+  } catch (error) {
+    console.error('Error adding medicine:', error);
+    return { ok: false, message: 'Failed to add medicine.' };
+  }
+};
+
+/**
+ * Admin only: updates an existing medicine's details and stock.
+ */
+export const updateMedicine = async (id, data) => {
+  try {
+    const auth = await requireAdmin();
+    if (!auth.ok) return auth;
+
+    if (!id || id.length !== 24) {
+      return { ok: false, message: 'Invalid medicine ID.' };
+    }
+
+    const { error, fields } = parseMedicineFields(data);
+    if (error) return { ok: false, message: error };
+
+    const updateDoc = {
+      ...fields,
+      updatedAt: new Date(),
+    };
+
+    await dbConnect(collection.PRODUCT).updateOne(
+      { _id: new ObjectId(id) },
+      { $set: updateDoc }
+    );
+    revalidateAll();
+
+    return {
+      ok: true,
+      message: 'Medicine updated successfully.',
+      medicine: JSON.parse(JSON.stringify({ ...updateDoc, _id: id })),
+    };
+  } catch (error) {
+    console.error('Error updating medicine:', error);
+    return { ok: false, message: 'Failed to update medicine.' };
+  }
+};
+
+/**
+ * Admin only: quickly updates stock quantity for a medicine.
+ */
+export const adjustMedicineStock = async (id, nextStock) => {
+  try {
+    const auth = await requireAdmin();
+    if (!auth.ok) return auth;
+
+    if (!id || id.length !== 24) {
+      return { ok: false, message: 'Invalid medicine ID.' };
+    }
+
+    const stockNum = Math.max(0, Number(nextStock));
+    if (Number.isNaN(stockNum)) {
+      return { ok: false, message: 'Invalid stock quantity.' };
+    }
+
+    await dbConnect(collection.PRODUCT).updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { stock: stockNum, updatedAt: new Date() } }
+    );
+    revalidateAll();
+
+    return { ok: true, stock: stockNum };
+  } catch (error) {
+    console.error('Error adjusting stock:', error);
+    return { ok: false, message: 'Failed to update stock.' };
+  }
+};
+
+/**
+ * Admin only: removes a medicine by ID from the PRODUCT collection.
+ */
+export const deleteMedicine = async (id) => {
+  try {
+    const auth = await requireAdmin();
+    if (!auth.ok) return auth;
+
+    if (!id || id.length !== 24) {
+      return { ok: false, message: 'Invalid medicine ID.' };
+    }
+
+    await dbConnect(collection.PRODUCT).deleteOne({ _id: new ObjectId(id) });
+    revalidateAll();
+
+    return { ok: true, message: 'Medicine deleted.' };
+  } catch (error) {
+    console.error('Error deleting medicine:', error);
+    return { ok: false, message: 'Failed to delete medicine.' };
+  }
+};

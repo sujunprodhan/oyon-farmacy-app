@@ -1,0 +1,357 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { FaPrint, FaSearch, FaShoppingCart } from 'react-icons/fa';
+import { createSale } from '@/actions/server/sale';
+import { useToast } from '@/components/ui/ToastProvider';
+
+const PosTerminal = ({ initialMedicines = [], shopName = 'Oyon Pharmacy' }) => {
+  const toast = useToast();
+  const [medicines, setMedicines] = useState(initialMedicines);
+  const [search, setSearch] = useState('');
+  const [cart, setCart] = useState([]);
+  const [customerName, setCustomerName] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('Cash');
+  const [discount, setDiscount] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
+  const [lastInvoice, setLastInvoice] = useState(null);
+
+  const filteredMedicines = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return medicines;
+    return medicines.filter(
+      (m) =>
+        m.name?.toLowerCase().includes(q) ||
+        m.companyName?.toLowerCase().includes(q) ||
+        m.genericName?.toLowerCase().includes(q) ||
+        m.category?.toLowerCase().includes(q) ||
+        m.mg?.toLowerCase().includes(q)
+    );
+  }, [medicines, search]);
+
+  const addToCart = (med) => {
+    const availableStock = Number(med.stock ?? 0);
+    if (availableStock <= 0) return;
+
+    setCart((prev) => {
+      const existing = prev.find((item) => item.productId === med._id);
+      if (existing) {
+        if (existing.qty >= availableStock) return prev;
+        return prev.map((item) =>
+          item.productId === med._id ? { ...item, qty: item.qty + 1 } : item
+        );
+      }
+      return [
+        ...prev,
+        {
+          productId: med._id,
+          name: med.name,
+          price: Number(med.price ?? 0),
+          qty: 1,
+          maxStock: availableStock,
+        },
+      ];
+    });
+  };
+
+  const updateQty = (productId, delta) => {
+    setCart((prev) =>
+      prev
+        .map((item) => {
+          if (item.productId !== productId) return item;
+          const nextQty = item.qty + delta;
+          if (nextQty <= 0) return null;
+          if (nextQty > item.maxStock) return item;
+          return { ...item, qty: nextQty };
+        })
+        .filter(Boolean)
+    );
+  };
+
+  const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const cleanDiscount = Math.max(0, Number(discount) || 0);
+  const total = Math.max(0, subtotal - cleanDiscount);
+
+  const handleCheckout = async () => {
+    if (cart.length === 0) return;
+    setLoading(true);
+    setMessage('');
+
+    const res = await createSale({
+      items: cart,
+      customerName,
+      discount: cleanDiscount,
+      paymentMethod,
+    });
+
+    setLoading(false);
+
+    if (!res.ok) {
+      setMessage(res.message);
+      toast.error('Checkout failed', res.message);
+      return;
+    }
+
+    setMedicines((prev) =>
+      prev.map((med) => {
+        const sold = cart.find((c) => c.productId === med._id);
+        if (!sold) return med;
+        return { ...med, stock: Math.max(0, Number(med.stock ?? 0) - sold.qty) };
+      })
+    );
+
+    setLastInvoice(res.sale);
+    setCart([]);
+    setCustomerName('');
+    setDiscount(0);
+    setMessage('Sale completed! Invoice generated.');
+    toast.success('Sale completed', `Invoice ${res.sale.invoiceNo} generated.`);
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
+      {/* Top Hostinger-style Banner */}
+      <div className="hostinger-gradient rounded-2xl p-5 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">{shopName} — POS Billing</h1>
+          <p className="text-sm text-white/80">
+            Search medicines, add to bill, and generate customer invoices
+          </p>
+        </div>
+        <Link
+          href="/dashboard"
+          className="btn bg-white text-[#2F1C6A] hover:bg-[#F4F5FF] border-none rounded-xl font-semibold btn-sm px-4 shrink-0"
+        >
+          Back to Dashboard
+        </Link>
+      </div>
+
+      {message && (
+        <div className="rounded-xl bg-[#F4F5FF] border border-[#E5E7FB] text-[#2F1C6A] px-4 py-2.5 text-sm font-medium">
+          {message}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Left: Medicine Search & Catalog */}
+        <div className="lg:col-span-2 bg-white rounded-2xl border border-[#E5E7FB] p-5 shadow-sm">
+          <div className="relative mb-4">
+            <FaSearch
+              size={14}
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B7280]"
+            />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search medicine by name, generic, or category..."
+              className="input input-bordered w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none pl-10 rounded-xl"
+            />
+          </div>
+
+          {filteredMedicines.length === 0 ? (
+            <div className="text-center py-12 text-[#6B7280]">
+              No medicines found. Add medicines from your Dashboard first.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[540px] overflow-y-auto pr-1">
+              {filteredMedicines.map((med) => {
+                const stock = Number(med.stock ?? 0);
+                return (
+                  <div
+                    key={med._id}
+                    className="p-3.5 rounded-xl border border-[#E5E7FB] bg-white hover:border-[#8C85FF] transition-colors flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#1D1E20] truncate">
+                        {med.name || med.title} {med.mg ? `(${med.mg})` : ''}
+                      </p>
+                      <p className="text-xs text-[#6B7280] truncate">
+                        {[med.companyName, med.genericName, med.category]
+                          .filter(Boolean)
+                          .join(' • ') || 'Medicine'}
+                      </p>
+                      <div className="flex items-center gap-2 mt-1.5">
+                        <span className="font-bold text-[#673DE6]">৳{Number(med.price ?? 0)}</span>
+                        <span
+                          className={`badge badge-sm border-none font-medium ${
+                            stock > 10
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : stock > 0
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-red-100 text-red-700'
+                          }`}
+                        >
+                          Stock: {stock}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={stock <= 0}
+                      onClick={() => addToCart(med)}
+                      className="btn btn-sm bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-lg shrink-0"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Right: POS Cart & Checkout */}
+        <div className="bg-white rounded-2xl border border-[#E5E7FB] p-5 shadow-sm flex flex-col justify-between">
+          <div>
+            <div className="flex items-center gap-2 mb-4">
+              <span className="w-8 h-8 rounded-lg bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center">
+                <FaShoppingCart size={14} />
+              </span>
+              <h2 className="text-lg font-bold text-[#2F1C6A]">Current Bill</h2>
+            </div>
+
+            <div className="space-y-2.5 mb-4">
+              <input
+                type="text"
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="Customer Name (optional)"
+                className="input input-bordered input-sm w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
+              />
+              <select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                className="select select-bordered select-sm w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
+              >
+                <option value="Cash">Cash</option>
+                <option value="Card">Card</option>
+                <option value="bKash / Nagad">bKash / Nagad</option>
+              </select>
+            </div>
+
+            {cart.length === 0 ? (
+              <div className="text-center py-8 text-sm text-[#6B7280] border border-dashed border-[#E5E7FB] rounded-xl bg-[#F6F7FE]/50">
+                Cart is empty. Click &quot;+ Add&quot; on a medicine.
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-64 overflow-y-auto">
+                {cart.map((item) => (
+                  <div
+                    key={item.productId}
+                    className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-[#E5E7FB] bg-[#F6F7FE]/60 text-sm"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-[#1D1E20] truncate">{item.name}</p>
+                      <p className="text-xs text-[#6B7280]">
+                        ৳{item.price} × {item.qty} = ৳{item.price * item.qty}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => updateQty(item.productId, -1)}
+                        className="btn btn-xs bg-white border-[#E5E7FB] hover:border-[#673DE6]"
+                      >
+                        -
+                      </button>
+                      <span className="w-6 text-center font-semibold text-[#2F1C6A]">{item.qty}</span>
+                      <button
+                        type="button"
+                        onClick={() => updateQty(item.productId, 1)}
+                        className="btn btn-xs bg-white border-[#E5E7FB] hover:border-[#673DE6]"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="border-t border-[#E5E7FB] pt-4 mt-4 space-y-2 text-sm">
+            <div className="flex justify-between text-[#6B7280]">
+              <span>Subtotal</span>
+              <span className="font-medium text-[#1D1E20]">৳{subtotal.toFixed(2)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[#6B7280]">
+              <span>Discount (৳)</span>
+              <input
+                type="number"
+                min={0}
+                value={discount}
+                onChange={(e) => setDiscount(e.target.value)}
+                className="input input-bordered input-xs w-24 text-right bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
+              />
+            </div>
+            <div className="flex justify-between text-base font-bold pt-2 border-t border-[#E5E7FB] text-[#2F1C6A]">
+              <span>Total</span>
+              <span className="text-[#673DE6]">৳{total.toFixed(2)}</span>
+            </div>
+
+            <button
+              type="button"
+              disabled={cart.length === 0 || loading}
+              onClick={handleCheckout}
+              className="btn w-full mt-2 bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-xl font-semibold"
+            >
+              {loading ? 'Processing...' : 'Complete Sale & Print'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Printable Invoice Summary */}
+      {lastInvoice && (
+        <div className="bg-white border border-[#E5E7FB] rounded-2xl p-5 shadow-sm">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h3 className="font-bold text-lg text-[#2F1C6A]">Invoice: {lastInvoice.invoiceNo}</h3>
+              <p className="text-xs text-[#6B7280]">
+                Customer: {lastInvoice.customerName} • Payment: {lastInvoice.paymentMethod}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="btn btn-sm bg-[#F4F5FF] text-[#673DE6] hover:bg-[#E5E7FB] border-none rounded-lg"
+            >
+              <FaPrint size={13} />
+              Print Receipt
+            </button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="table table-sm">
+              <thead className="bg-[#F6F7FE] text-[#2F1C6A]">
+                <tr>
+                  <th>Medicine</th>
+                  <th>Qty</th>
+                  <th>Price</th>
+                  <th className="text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lastInvoice.items.map((item, idx) => (
+                  <tr key={idx}>
+                    <td>{item.name}</td>
+                    <td>{item.qty}</td>
+                    <td>৳{item.price}</td>
+                    <td className="text-right font-medium">৳{item.lineTotal}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="text-right font-bold mt-3 text-[#673DE6]">
+            Net Paid: ৳{Number(lastInvoice.total).toFixed(2)}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default PosTerminal;

@@ -63,11 +63,13 @@ export const authOptions = {
           try {
             const dbUser = await dbConnect(collection.USER).findOne(
               { email: session.user.email.toLowerCase().trim() },
-              { projection: { role: 1, shopName: 1 } }
+              { projection: { role: 1, shopName: 1, name: 1, image: 1 } }
             );
             if (dbUser) {
               session.user.role = dbUser.role || 'user';
               session.user.shopName = dbUser.shopName || session.user.shopName;
+              session.user.name = dbUser.name || session.user.name;
+              session.user.image = dbUser.image || '';
             }
           } catch {
             // Keep token role if DB lookup fails

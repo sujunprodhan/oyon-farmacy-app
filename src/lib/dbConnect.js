@@ -7,6 +7,7 @@ export const collection = {
   PRODUCT: 'product',
   USER: 'user',
   SALE: 'sales',
+  EMPLOYEE: 'employees',
 };
 
 const client = uri

@@ -2,6 +2,8 @@ import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
+import { getStaffList } from '@/actions/server/auth';
+import { getShopEmployees } from '@/actions/server/employee';
 import { getProduct } from '@/actions/server/product';
 import PosTerminal from '@/components/PosTerminal';
 import { PosSkeleton } from '@/components/ui/Skeleton';
@@ -12,11 +14,22 @@ async function PosContent() {
     redirect('/login');
   }
 
-  const medicines = await getProduct();
+  const [medicines, shopEmployees, userStaff] = await Promise.all([
+    getProduct(),
+    getShopEmployees(),
+    getStaffList(),
+  ]);
+
+  const combinedStaff = [
+    ...(shopEmployees || []),
+    ...(userStaff || []),
+  ];
 
   return (
     <PosTerminal
       initialMedicines={medicines || []}
+      staffList={combinedStaff}
+      currentUser={session.user}
       shopName={session.user.shopName || 'Oyon Pharmacy'}
     />
   );

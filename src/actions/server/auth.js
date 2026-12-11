@@ -130,3 +130,56 @@ export const deleteUser = async (id) => {
     return { ok: false, message: 'Failed to remove user.' };
   }
 };
+
+/**
+ * Returns minimal staff/user list ({ _id, name, role }) for POS cashier selection.
+ */
+export const getStaffList = async () => {
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return [];
+    }
+
+    const staff = await dbConnect(collection.USER)
+      .find({}, { projection: { name: 1, role: 1, image: 1 } })
+      .sort({ name: 1 })
+      .toArray();
+
+    return JSON.parse(JSON.stringify(staff));
+  } catch (error) {
+    console.error('Error fetching staff list:', error);
+    return [];
+  }
+};
+
+/**
+ * Updates the logged-in user's profile name and/or profile photo.
+ */
+export const updateMyProfile = async ({ name, image }) => {
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user?.email) {
+      return { ok: false, message: 'Please log in first.' };
+    }
+
+    const updateFields = {
+      ...(name?.trim() ? { name: name.trim() } : {}),
+      ...(image !== undefined ? { image } : {}),
+      updatedAt: new Date(),
+    };
+
+    await dbConnect(collection.USER).updateOne(
+      { email: session.user.email.toLowerCase().trim() },
+      { $set: updateFields }
+    );
+
+    revalidatePath('/dashboard');
+    revalidatePath('/pos');
+
+    return { ok: true, message: 'Profile updated.', ...updateFields };
+  } catch (error) {
+    console.error('Error updating profile:', error);
+    return { ok: false, message: 'Failed to update profile.' };
+  }
+};

@@ -2,21 +2,44 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { FaPrint, FaSearch, FaShoppingCart } from 'react-icons/fa';
-import { createSale } from '@/actions/server/sale';
+import { FaEdit, FaPrint, FaSearch, FaShoppingCart } from 'react-icons/fa';
+import { createSale, updateSale } from '@/actions/server/sale';
+import AvatarCircle from '@/components/ui/AvatarCircle';
 import { useToast } from '@/components/ui/ToastProvider';
 
-const PosTerminal = ({ initialMedicines = [], shopName = 'Oyon Pharmacy' }) => {
+const PosTerminal = ({
+  initialMedicines = [],
+  staffList = [],
+  currentUser = null,
+  shopName = 'Oyon Pharmacy',
+}) => {
   const toast = useToast();
   const [medicines, setMedicines] = useState(initialMedicines);
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState([]);
   const [customerName, setCustomerName] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Cash');
+  const [selectedCashierId, setSelectedCashierId] = useState(
+    staffList[0]?._id || currentUser?.id || ''
+  );
   const [discount, setDiscount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [lastInvoice, setLastInvoice] = useState(null);
+  const [editingInvoiceId, setEditingInvoiceId] = useState(null);
+
+  const cashierOptions = useMemo(() => {
+    if (staffList.length > 0) return staffList;
+    if (currentUser?.id) {
+      return [{ _id: currentUser.id, name: currentUser.name, role: currentUser.role }];
+    }
+    return [];
+  }, [staffList, currentUser]);
+
+  const selectedCashier = useMemo(
+    () => cashierOptions.find((s) => s._id === selectedCashierId) || currentUser,
+    [cashierOptions, selectedCashierId, currentUser]
+  );
 
   const filteredMedicines = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -74,16 +97,93 @@ const PosTerminal = ({ initialMedicines = [], shopName = 'Oyon Pharmacy' }) => {
   const cleanDiscount = Math.max(0, Number(discount) || 0);
   const total = Math.max(0, subtotal - cleanDiscount);
 
+  const handleEditInvoice = () => {
+    if (!lastInvoice) return;
+    setEditingInvoiceId(lastInvoice._id);
+    setCustomerName(
+      lastInvoice.customerName === 'Walk-in Customer' ? '' : lastInvoice.customerName || ''
+    );
+    setPaymentMethod(lastInvoice.paymentMethod || 'Cash');
+    setSelectedCashierId(lastInvoice.cashierId || currentUser?.id || '');
+    setDiscount(Number(lastInvoice.discount ?? 0));
+    setCart(
+      (lastInvoice.items || []).map((item) => {
+        const med = medicines.find((m) => m._id === item.productId);
+        const currentStock = Number(med?.stock ?? 0);
+        return {
+          productId: item.productId,
+          name: item.name,
+          price: Number(item.price),
+          qty: Number(item.qty),
+          maxStock: currentStock + Number(item.qty),
+        };
+      })
+    );
+    setMessage(
+      `Editing Invoice ${lastInvoice.invoiceNo}. Add or adjust medicines, then click Update Invoice.`
+    );
+  };
+
+  const handleCancelEdit = () => {
+    setEditingInvoiceId(null);
+    setCart([]);
+    setCustomerName('');
+    setDiscount(0);
+    setMessage('');
+  };
+
   const handleCheckout = async () => {
     if (cart.length === 0) return;
     setLoading(true);
     setMessage('');
+
+    if (editingInvoiceId && lastInvoice) {
+      const res = await updateSale({
+        saleId: editingInvoiceId,
+        items: cart,
+        customerName,
+        discount: cleanDiscount,
+        paymentMethod,
+        cashierId: selectedCashier?.id || selectedCashier?._id,
+        cashierName: selectedCashier?.name,
+      });
+
+      setLoading(false);
+
+      if (!res.ok) {
+        setMessage(res.message);
+        toast.error('Update failed', res.message);
+        return;
+      }
+
+      // Reconcile local stock: add back old invoice qty, subtract new cart qty
+      setMedicines((prev) =>
+        prev.map((med) => {
+          const prevSold = (lastInvoice.items || []).find((i) => i.productId === med._id);
+          const nextSold = cart.find((c) => c.productId === med._id);
+          const restored = Number(med.stock ?? 0) + Number(prevSold?.qty ?? 0);
+          const finalStock = Math.max(0, restored - Number(nextSold?.qty ?? 0));
+          return { ...med, stock: finalStock };
+        })
+      );
+
+      setLastInvoice(res.sale);
+      setEditingInvoiceId(null);
+      setCart([]);
+      setCustomerName('');
+      setDiscount(0);
+      setMessage('Invoice updated successfully!');
+      toast.success('Invoice updated', `Invoice ${res.sale.invoiceNo} updated.`);
+      return;
+    }
 
     const res = await createSale({
       items: cart,
       customerName,
       discount: cleanDiscount,
       paymentMethod,
+      cashierId: selectedCashier?.id || selectedCashier?._id,
+      cashierName: selectedCashier?.name,
     });
 
     setLoading(false);
@@ -113,7 +213,7 @@ const PosTerminal = ({ initialMedicines = [], shopName = 'Oyon Pharmacy' }) => {
   return (
     <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
       {/* Top Hostinger-style Banner */}
-      <div className="hostinger-gradient rounded-2xl p-5 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="no-print hostinger-gradient rounded-2xl p-5 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">{shopName} — POS Billing</h1>
           <p className="text-sm text-white/80">
@@ -129,14 +229,14 @@ const PosTerminal = ({ initialMedicines = [], shopName = 'Oyon Pharmacy' }) => {
       </div>
 
       {message && (
-        <div className="rounded-xl bg-[#F4F5FF] border border-[#E5E7FB] text-[#2F1C6A] px-4 py-2.5 text-sm font-medium">
+        <div className="no-print rounded-xl bg-[#F4F5FF] border border-[#E5E7FB] text-[#2F1C6A] px-4 py-2.5 text-sm font-medium">
           {message}
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="no-print grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left: Medicine Search & Catalog */}
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-[#E5E7FB] p-5 shadow-sm">
+        <div className="lg:col-span-2 bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm">
           <div className="relative mb-4">
             <FaSearch
               size={14}
@@ -204,7 +304,7 @@ const PosTerminal = ({ initialMedicines = [], shopName = 'Oyon Pharmacy' }) => {
         </div>
 
         {/* Right: POS Cart & Checkout */}
-        <div className="bg-white rounded-2xl border border-[#E5E7FB] p-5 shadow-sm flex flex-col justify-between">
+        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-2 mb-4">
               <span className="w-8 h-8 rounded-lg bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center">
@@ -214,6 +314,31 @@ const PosTerminal = ({ initialMedicines = [], shopName = 'Oyon Pharmacy' }) => {
             </div>
 
             <div className="space-y-2.5 mb-4">
+              {cashierOptions.length > 0 && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#2F1C6A] mb-1">
+                    Sold By (Employee)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <AvatarCircle
+                      name={selectedCashier?.name}
+                      image={selectedCashier?.image}
+                      size="sm"
+                    />
+                    <select
+                      value={selectedCashierId}
+                      onChange={(e) => setSelectedCashierId(e.target.value)}
+                      className="select select-bordered select-sm w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
+                    >
+                      {cashierOptions.map((staff) => (
+                        <option key={staff._id} value={staff._id}>
+                          {staff.name} ({staff.role || 'user'})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
               <input
                 type="text"
                 value={customerName}
@@ -298,30 +423,63 @@ const PosTerminal = ({ initialMedicines = [], shopName = 'Oyon Pharmacy' }) => {
               onClick={handleCheckout}
               className="btn w-full mt-2 bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-xl font-semibold"
             >
-              {loading ? 'Processing...' : 'Complete Sale & Print'}
+              {loading
+                ? 'Processing...'
+                : editingInvoiceId
+                  ? 'Update Invoice'
+                  : 'Complete Sale & Print'}
             </button>
+
+            {editingInvoiceId && (
+              <button
+                type="button"
+                onClick={handleCancelEdit}
+                className="btn btn-sm btn-ghost w-full text-[#6B7280]"
+              >
+                Cancel Invoice Edit
+              </button>
+            )}
           </div>
         </div>
       </div>
 
       {/* Printable Invoice Summary */}
       {lastInvoice && (
-        <div className="bg-white border border-[#E5E7FB] rounded-2xl p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
+        <div
+          id="printable-invoice"
+          className="bg-white border border-[#E5E7FB] rounded-2xl p-6 shadow-sm"
+        >
+          <div className="flex items-start justify-between gap-4 mb-4 pb-3 border-b border-[#E5E7FB]">
             <div>
-              <h3 className="font-bold text-lg text-[#2F1C6A]">Invoice: {lastInvoice.invoiceNo}</h3>
-              <p className="text-xs text-[#6B7280]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#673DE6]">
+                {shopName}
+              </p>
+              <h3 className="font-bold text-lg text-[#2F1C6A]">
+                Invoice: {lastInvoice.invoiceNo}
+              </h3>
+              <p className="text-xs text-[#6B7280] mt-0.5">
                 Customer: {lastInvoice.customerName} • Payment: {lastInvoice.paymentMethod}
+                {lastInvoice.cashierName ? ` • Employee: ${lastInvoice.cashierName}` : ''}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="btn btn-sm bg-[#F4F5FF] text-[#673DE6] hover:bg-[#E5E7FB] border-none rounded-lg"
-            >
-              <FaPrint size={13} />
-              Print Receipt
-            </button>
+            <div className="no-print flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleEditInvoice}
+                className="btn btn-sm bg-white border border-[#E5E7FB] text-[#2F1C6A] hover:border-[#673DE6] rounded-lg"
+              >
+                <FaEdit size={13} />
+                Edit Invoice
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="btn btn-sm bg-[#F4F5FF] text-[#673DE6] hover:bg-[#E5E7FB] border-none rounded-lg"
+              >
+                <FaPrint size={13} />
+                Print Receipt
+              </button>
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="table table-sm">

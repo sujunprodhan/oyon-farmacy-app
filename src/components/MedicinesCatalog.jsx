@@ -50,7 +50,7 @@ const MedicinesCatalog = ({ initialMedicines = [] }) => {
       </div>
 
       {/* Search & Category Filter */}
-      <div className="bg-white rounded-2xl border border-[#E5E7FB] p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="relative w-full md:w-80">
           <FaSearch
             size={14}
@@ -88,7 +88,7 @@ const MedicinesCatalog = ({ initialMedicines = [] }) => {
 
       {/* Medicine Grid */}
       {filtered.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-[#E5E7FB] p-12 text-center shadow-sm">
+        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-12 text-center shadow-sm">
           <div className="w-12 h-12 rounded-2xl bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center mx-auto mb-3">
             <FaCapsules size={22} />
           </div>
@@ -106,7 +106,7 @@ const MedicinesCatalog = ({ initialMedicines = [] }) => {
             return (
               <div
                 key={med._id}
-                className="bg-white rounded-2xl border border-[#E5E7FB] p-5 shadow-sm hover:shadow-md hover:border-[#8C85FF] transition-all flex flex-col justify-between gap-4"
+                className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm hover:shadow-md hover:border-[#8C85FF] transition-all flex flex-col justify-between gap-4"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">

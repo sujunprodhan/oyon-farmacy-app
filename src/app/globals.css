@@ -22,3 +22,45 @@
 .hostinger-gradient {
   background: linear-gradient(90deg, #1e1348 0%, #5025d1 55%, #8c85ff 100%);
 }
+
+.pharmacy-body-bg {
+  background-color: #f6f7fe;
+  background-image:
+    linear-gradient(
+      135deg,
+      rgba(47, 28, 106, 0.34) 0%,
+      rgba(103, 61, 230, 0.24) 50%,
+      rgba(246, 247, 254, 0.45) 100%
+    ),
+    url('/shop%20image.webp');
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  header,
+  nav,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+
+  body,
+  .pharmacy-body-bg {
+    background: #ffffff !important;
+    background-image: none !important;
+  }
+
+  #printable-invoice {
+    border: 1px solid #e5e7fb !important;
+    box-shadow: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+  }
+}

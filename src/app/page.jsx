@@ -37,7 +37,7 @@ export default function Home() {
 
       {/* Feature Cards */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div className="bg-white rounded-2xl border border-[#E5E7FB] p-6 shadow-sm hover:shadow-md transition-shadow">
+        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-6 shadow-sm hover:shadow-md transition-shadow">
           <div className="w-11 h-11 rounded-xl bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center mb-4">
             <FaShieldAlt size={20} />
           </div>
@@ -48,7 +48,7 @@ export default function Home() {
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#E5E7FB] p-6 shadow-sm hover:shadow-md transition-shadow">
+        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-6 shadow-sm hover:shadow-md transition-shadow">
           <div className="w-11 h-11 rounded-xl bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center mb-4">
             <FaChartLine size={20} />
           </div>
@@ -59,7 +59,7 @@ export default function Home() {
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#E5E7FB] p-6 shadow-sm hover:shadow-md transition-shadow">
+        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-6 shadow-sm hover:shadow-md transition-shadow">
           <div className="w-11 h-11 rounded-xl bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center mb-4">
             <FaCashRegister size={20} />
           </div>

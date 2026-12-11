@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
 import { FaCashRegister, FaChevronDown, FaSignOutAlt, FaTachometerAlt, FaUserShield } from 'react-icons/fa';
 import BrandLogo from '@/components/BrandLogo';
+import AvatarCircle from '@/components/ui/AvatarCircle';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/ToastProvider';
 
@@ -93,9 +94,9 @@ const Navbar = () => {
               <div
                 tabIndex={0}
                 role="button"
-                className="inline-flex items-center gap-2 rounded-full bg-[#F4F5FF] hover:bg-[#E5E7FB]/70 border border-[#E5E7FB] text-[#2F1C6A] text-xs font-semibold py-1.5 px-3.5 cursor-pointer transition-colors"
+                className="inline-flex items-center gap-2 rounded-full bg-[#F4F5FF] hover:bg-[#E5E7FB]/70 border border-[#E5E7FB] text-[#2F1C6A] text-xs font-semibold py-1 pl-1.5 pr-3 cursor-pointer transition-colors"
               >
-                <span className="w-2 h-2 rounded-full bg-[#00B090]" />
+                <AvatarCircle name={session.user.name} image={session.user.image} size="xs" />
                 <span>{session.user.name}</span>
                 <span className="uppercase text-[10px] px-1.5 py-0.5 rounded bg-[#673DE6] text-white">
                   {session.user.role || 'user'}
@@ -108,10 +109,15 @@ const Navbar = () => {
                 className="menu dropdown-content bg-white rounded-2xl z-30 mt-2.5 w-60 p-2 shadow-lg border border-[#E5E7FB]"
               >
                 <li className="px-3 py-2 border-b border-[#E5E7FB] mb-1 pointer-events-none">
-                  <span className="text-xs font-bold text-[#2F1C6A] p-0">{session.user.name}</span>
-                  <span className="text-[11px] text-[#6B7280] p-0 truncate">
-                    {session.user.email}
-                  </span>
+                  <div className="flex items-center gap-2.5 p-0">
+                    <AvatarCircle name={session.user.name} image={session.user.image} size="md" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#2F1C6A] truncate">
+                        {session.user.name}
+                      </p>
+                      <p className="text-[11px] text-[#6B7280] truncate">{session.user.email}</p>
+                    </div>
+                  </div>
                 </li>
 
                 {session.user.role === 'admin' ? (

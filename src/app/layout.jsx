@@ -26,7 +26,7 @@ export default function RootLayout({ children }) {
       data-theme="winter"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-base-200 text-base-content">
+      <body className="min-h-full flex flex-col pharmacy-body-bg text-base-content">
         <AuthProvider>
           <Navbar></Navbar>
           <main className="flex-1">{children}</main>

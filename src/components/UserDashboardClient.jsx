@@ -44,7 +44,7 @@ const UserDashboardClient = ({ user, initialMedicines = [], initialSales = [] })
 
       {/* Employee KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white rounded-2xl border border-[#E5E7FB] p-5 shadow-sm flex items-center justify-between">
+        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-[#6B7280] uppercase">Your Sales Total</p>
             <p className="text-2xl font-bold text-[#00B090] mt-1">৳{totalRevenue.toFixed(0)}</p>
@@ -54,7 +54,7 @@ const UserDashboardClient = ({ user, initialMedicines = [], initialSales = [] })
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#E5E7FB] p-5 shadow-sm flex items-center justify-between">
+        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-[#6B7280] uppercase">Your Invoices</p>
             <p className="text-2xl font-bold text-[#2F1C6A] mt-1">{initialSales.length}</p>
@@ -64,7 +64,7 @@ const UserDashboardClient = ({ user, initialMedicines = [], initialSales = [] })
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#E5E7FB] p-5 shadow-sm flex items-center justify-between">
+        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-xs font-medium text-[#6B7280] uppercase">Available Medicines</p>
             <p className="text-2xl font-bold text-[#2F1C6A] mt-1">{initialMedicines.length}</p>
@@ -77,7 +77,7 @@ const UserDashboardClient = ({ user, initialMedicines = [], initialSales = [] })
 
       {/* Read-only Medicine Stock Lookup & Employee Sales */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-2xl border border-[#E5E7FB] p-5 shadow-sm">
+        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
             <h2 className="text-lg font-bold text-[#2F1C6A]">Medicine Stock Lookup</h2>
             <div className="relative">
@@ -144,7 +144,7 @@ const UserDashboardClient = ({ user, initialMedicines = [], initialSales = [] })
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-[#E5E7FB] p-5 shadow-sm">
+        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm">
           <h2 className="text-lg font-bold text-[#2F1C6A] mb-3">Your Recent POS Invoices</h2>
           <div className="overflow-x-auto max-h-96">
             <table className="table table-sm">

@@ -97,7 +97,7 @@ const Navbar = () => {
                 className="inline-flex items-center gap-2 rounded-full bg-[#F4F5FF] hover:bg-[#E5E7FB]/70 border border-[#E5E7FB] text-[#2F1C6A] text-xs font-semibold py-1 pl-1.5 pr-3 cursor-pointer transition-colors"
               >
                 <AvatarCircle name={session.user.name} image={session.user.image} size="xs" />
-                <span>{session.user.name}</span>
+                <span className="max-w-[90px] sm:max-w-none truncate">{session.user.name}</span>
                 <span className="uppercase text-[10px] px-1.5 py-0.5 rounded bg-[#673DE6] text-white">
                   {session.user.role || 'user'}
                 </span>

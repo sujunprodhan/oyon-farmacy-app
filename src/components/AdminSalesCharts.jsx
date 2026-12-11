@@ -5,42 +5,23 @@ import { FaChartBar, FaUserTie } from 'react-icons/fa';
 import AvatarCircle from '@/components/ui/AvatarCircle';
 
 const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
-  const [range, setRange] = useState('7days');
   const [empRange, setEmpRange] = useState('all');
 
-  // Group sales by day (last 7 days) or month (last 6 months)
-  const chartData = useMemo(() => {
+  // Last 7 Days data for the dark glowing bar chart & daily list
+  const lastSevenDays = useMemo(() => {
     const now = new Date();
-
-    if (range === '6months') {
-      const months = [];
-      for (let i = 5; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        const label = d.toLocaleDateString('en-US', { month: 'short' });
-        months.push({ key, label, total: 0, count: 0 });
-      }
-      sales.forEach((s) => {
-        if (!s.createdAt) return;
-        const d = new Date(s.createdAt);
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        const bucket = months.find((m) => m.key === key);
-        if (bucket) {
-          bucket.total += Number(s.total ?? 0);
-          bucket.count += 1;
-        }
-      });
-      return months;
-    }
-
-    // Default: last 7 days
     const days = [];
     for (let i = 6; i >= 0; i--) {
       const d = new Date(now);
       d.setDate(now.getDate() - i);
       const key = d.toISOString().slice(0, 10);
-      const label = d.toLocaleDateString('en-US', { weekday: 'short' });
-      days.push({ key, label, total: 0, count: 0 });
+      const dayNum = d.toLocaleDateString('en-US', { day: '2-digit' });
+      const fullLabel = d.toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+      days.push({ key, dayNum, fullLabel, total: 0, count: 0 });
     }
     sales.forEach((s) => {
       if (!s.createdAt) return;
@@ -52,10 +33,10 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
       }
     });
     return days;
-  }, [sales, range]);
+  }, [sales]);
 
-  const maxTotal = Math.max(1, ...chartData.map((d) => d.total));
-  const periodRevenue = chartData.reduce((sum, d) => sum + d.total, 0);
+  const sevenDayTotal = lastSevenDays.reduce((sum, d) => sum + d.total, 0);
+  const maxSevenDay = Math.max(1, ...lastSevenDays.map((d) => d.total));
 
   // Payment method breakdown
   const paymentBreakdown = useMemo(() => {
@@ -102,7 +83,6 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
 
     const map = new Map();
 
-    // Seed shop employees (no-login) and registered users so 0-sale staff still appear
     employees.forEach((emp) => {
       map.set(emp._id, {
         id: emp._id,
@@ -132,6 +112,7 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
       const existing = map.get(key) || {
         id: key,
         name: s.cashierName || 'Unknown Staff',
+        image: '',
         role: 'user',
         total: 0,
         count: 0,
@@ -153,58 +134,152 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
   }, [sales, users, employees, empRange]);
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Sales Bar Chart (2 cols) */}
-        <div className="lg:col-span-2 bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-6 shadow-sm">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+    <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+      {/* Left (2 cols): Employee Performance & Payment Breakdown */}
+      <div className="xl:col-span-2 space-y-6">
+        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-6 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
             <div className="flex items-center gap-2.5">
               <span className="w-9 h-9 rounded-xl bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center">
-                <FaChartBar size={16} />
+                <FaUserTie size={16} />
               </span>
               <div>
-                <h2 className="text-lg font-bold text-[#2F1C6A]">Sales Overview (Bar Chart)</h2>
+                <h2 className="text-lg font-bold text-[#2F1C6A]">Employee Sales Performance</h2>
                 <p className="text-xs text-[#6B7280]">
-                  Period Total:{' '}
-                  <span className="font-semibold text-[#673DE6]">৳{periodRevenue.toFixed(0)}</span>
+                  Compare total sales, invoice count, and share across your team
                 </p>
               </div>
             </div>
 
             <select
-              value={range}
-              onChange={(e) => setRange(e.target.value)}
+              value={empRange}
+              onChange={(e) => setEmpRange(e.target.value)}
               className="select select-bordered select-sm bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg w-40"
             >
+              <option value="all">All Time</option>
               <option value="7days">Last 7 Days</option>
-              <option value="6months">Last 6 Months</option>
+              <option value="today">Today</option>
             </select>
           </div>
 
-          {/* Bar Chart Area */}
-          <div className="h-56 flex items-end justify-between gap-3 pt-6 pb-2 px-2 border-b border-[#E5E7FB]">
-            {chartData.map((bar) => {
-              const heightPct =
-                bar.total > 0 ? Math.max(8, Math.round((bar.total / maxTotal) * 100)) : 4;
-              return (
+          {employeePerformance.length === 0 ? (
+            <p className="text-sm text-[#6B7280] text-center py-6">No staff sales data yet.</p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {employeePerformance.map((emp) => (
                 <div
-                  key={bar.key}
-                  className="flex-1 flex flex-col items-center justify-end h-full group relative"
+                  key={emp.id}
+                  className="rounded-xl border border-[#E5E7FB] bg-[#F6F7FE]/70 p-4 space-y-2.5"
                 >
-                  <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-2 bg-[#2F1C6A] text-white text-[11px] font-semibold px-2 py-1 rounded-lg shadow whitespace-nowrap pointer-events-none z-10">
-                    ৳{bar.total.toFixed(0)} ({bar.count} inv)
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <AvatarCircle name={emp.name} image={emp.image} size="md" />
+                      <div className="min-w-0">
+                        <p className="font-bold text-[#2F1C6A] truncate">{emp.name}</p>
+                        <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded bg-white border border-[#E5E7FB] text-[#673DE6]">
+                          {emp.role}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-lg font-extrabold text-[#673DE6]">
+                        ৳{emp.total.toFixed(0)}
+                      </p>
+                      <p className="text-[11px] text-[#6B7280]">{emp.count} invoices</p>
+                    </div>
                   </div>
 
-                  <span className="text-[11px] font-semibold text-[#2F1C6A] mb-1">
-                    {bar.total > 0 ? `৳${bar.total.toFixed(0)}` : ''}
-                  </span>
+                  <div className="space-y-1">
+                    <div className="w-full h-2.5 rounded-full bg-white overflow-hidden border border-[#E5E7FB]">
+                      <div
+                        style={{ width: `${emp.barPct}%` }}
+                        className="h-full rounded-full bg-gradient-to-r from-[#673DE6] to-[#8C85FF] transition-all duration-300"
+                      />
+                    </div>
+                    <p className="text-[11px] text-right font-medium text-[#6B7280]">
+                      {emp.sharePct}% of period sales
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
 
+        {/* Payment Breakdown Card */}
+        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-6 shadow-sm">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-lg font-bold text-[#2F1C6A]">Sales by Payment Method</h2>
+              <p className="text-xs text-[#6B7280]">All shop POS collections ({sales.length} orders)</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {paymentBreakdown.map((item) => (
+              <div
+                key={item.name}
+                className="rounded-xl border border-[#E5E7FB] bg-[#F6F7FE]/60 p-4 space-y-2"
+              >
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-semibold text-[#2F1C6A]">{item.name}</span>
+                  <span className="text-xs font-bold text-[#673DE6]">{item.percent}%</span>
+                </div>
+                <p className="text-xl font-extrabold text-[#1D1E20]">৳{item.amount.toFixed(0)}</p>
+                <div className="w-full h-2 rounded-full bg-white overflow-hidden">
+                  <div
+                    style={{ width: `${item.percent}%` }}
+                    className={`h-full rounded-full ${item.barColor} transition-all duration-300`}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Right (1 col): Dark Maroon/Violet "Last Seven Days Report" Card */}
+      <div className="rounded-2xl overflow-hidden shadow-md border border-[#2F1C6A]/20 bg-white flex flex-col">
+        <div className="bg-gradient-to-br from-[#3A112C] via-[#221238] to-[#131129] text-white p-5">
+          <div className="flex items-center justify-between mb-3">
+            <span className="inline-flex items-center gap-2 text-sm font-bold">
+              <FaChartBar size={14} className="text-amber-400" />
+              Last Seven Days Report
+            </span>
+            <span className="text-[11px] bg-white/10 px-2.5 py-0.5 rounded-full text-white/80">
+              7 Days
+            </span>
+          </div>
+
+          <div className="text-center my-2">
+            <p className="text-xs text-white/70">Total Sales Amount</p>
+            <p className="text-2xl font-extrabold text-amber-300 mt-0.5">
+              ৳{sevenDayTotal.toFixed(0)}
+            </p>
+          </div>
+
+          {/* Glowing Bars */}
+          <div className="h-44 flex items-end justify-between gap-2 pt-6 pb-2 border-b border-white/10">
+            {lastSevenDays.map((day) => {
+              const heightPct =
+                day.total > 0 ? Math.max(10, Math.round((day.total / maxSevenDay) * 100)) : 5;
+              const isPeak = day.total > 0 && day.total === maxSevenDay;
+              return (
+                <div
+                  key={day.key}
+                  className="flex-1 flex flex-col items-center justify-end h-full group relative"
+                >
+                  <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute -top-2 bg-white text-[#131129] text-[10px] font-bold px-1.5 py-0.5 rounded shadow whitespace-nowrap pointer-events-none">
+                    ৳{day.total.toFixed(0)}
+                  </div>
                   <div
                     style={{ height: `${heightPct}%` }}
-                    className={`w-full max-w-[44px] rounded-t-xl transition-all duration-300 ${
-                      bar.total > 0
-                        ? 'bg-gradient-to-t from-[#673DE6] to-[#8C85FF] group-hover:from-[#5025D1] group-hover:to-[#673DE6] shadow-sm'
-                        : 'bg-[#F4F5FF]'
+                    className={`w-full max-w-[26px] rounded-t-lg transition-all duration-300 ${
+                      day.total === 0
+                        ? 'bg-white/10'
+                        : isPeak
+                          ? 'bg-gradient-to-t from-amber-500 to-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.6)]'
+                          : 'bg-gradient-to-t from-[#673DE6] to-[#C4BFFF] shadow-[0_0_10px_rgba(140,133,255,0.45)]'
                     }`}
                   />
                 </div>
@@ -212,115 +287,31 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
             })}
           </div>
 
-          {/* X-Axis Labels */}
-          <div className="flex items-center justify-between gap-3 pt-2 px-2">
-            {chartData.map((bar) => (
-              <div key={bar.key} className="flex-1 text-center text-xs font-medium text-[#6B7280]">
-                {bar.label}
-              </div>
+          <div className="flex items-center justify-between gap-2 pt-2">
+            {lastSevenDays.map((day) => (
+              <span key={day.key} className="flex-1 text-center text-[11px] text-white/70">
+                {day.dayNum}
+              </span>
             ))}
           </div>
         </div>
 
-        {/* Payment Breakdown Card (1 col) */}
-        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-6 shadow-sm flex flex-col justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-[#2F1C6A]">Sales by Payment</h2>
-            <p className="text-xs text-[#6B7280] mt-0.5">Breakdown of all shop POS collections</p>
-
-            <div className="space-y-4 mt-6">
-              {paymentBreakdown.map((item) => (
-                <div key={item.name} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-semibold text-[#2F1C6A]">{item.name}</span>
-                    <span className="text-xs font-semibold text-[#6B7280]">
-                      ৳{item.amount.toFixed(0)} ({item.percent}%)
-                    </span>
-                  </div>
-                  <div className="w-full h-2.5 rounded-full bg-[#F4F5FF] overflow-hidden">
-                    <div
-                      style={{ width: `${item.percent}%` }}
-                      className={`h-full rounded-full ${item.barColor} transition-all duration-300`}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="mt-6 rounded-xl bg-[#F6F7FE] border border-[#E5E7FB] p-4">
-            <p className="text-xs text-[#6B7280]">Total Shop Invoices</p>
-            <p className="text-xl font-bold text-[#2F1C6A] mt-0.5">{sales.length} Orders</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Employee Sales Performance Comparison */}
-      <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-6 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-          <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-xl bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center">
-              <FaUserTie size={16} />
-            </span>
-            <div>
-              <h2 className="text-lg font-bold text-[#2F1C6A]">Employee Sales Performance</h2>
-              <p className="text-xs text-[#6B7280]">
-                Compare total sales, invoice count, and share across your team
-              </p>
-            </div>
-          </div>
-
-          <select
-            value={empRange}
-            onChange={(e) => setEmpRange(e.target.value)}
-            className="select select-bordered select-sm bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg w-40"
-          >
-            <option value="all">All Time</option>
-            <option value="7days">Last 7 Days</option>
-            <option value="today">Today</option>
-          </select>
-        </div>
-
-        {employeePerformance.length === 0 ? (
-          <p className="text-sm text-[#6B7280] text-center py-6">No staff sales data yet.</p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {employeePerformance.map((emp) => (
-              <div
-                key={emp.id}
-                className="rounded-xl border border-[#E5E7FB] bg-[#F6F7FE]/70 p-4 space-y-2.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <AvatarCircle name={emp.name} image={emp.image} size="md" />
-                    <div className="min-w-0">
-                      <p className="font-bold text-[#2F1C6A] truncate">{emp.name}</p>
-                      <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded bg-white border border-[#E5E7FB] text-[#673DE6]">
-                        {emp.role}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-lg font-extrabold text-[#673DE6]">৳{emp.total.toFixed(0)}</p>
-                    <p className="text-[11px] text-[#6B7280]">{emp.count} invoices</p>
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <div className="w-full h-2.5 rounded-full bg-white overflow-hidden border border-[#E5E7FB]">
-                    <div
-                      style={{ width: `${emp.barPct}%` }}
-                      className="h-full rounded-full bg-gradient-to-r from-[#673DE6] to-[#8C85FF] transition-all duration-300"
-                    />
-                  </div>
-                  <p className="text-[11px] text-right font-medium text-[#6B7280]">
-                    {emp.sharePct}% of period sales
-                  </p>
-                </div>
+        {/* Daily Breakdown List */}
+        <div className="p-4 divide-y divide-[#E5E7FB] flex-1 bg-white">
+          {[...lastSevenDays].reverse().map((day) => (
+            <div key={day.key} className="py-2 flex items-center justify-between text-xs">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    day.total > 0 ? 'bg-[#673DE6]' : 'bg-[#E5E7FB]'
+                  }`}
+                />
+                <span className="font-medium text-[#2F1C6A]">{day.fullLabel}</span>
               </div>
-            ))}
-          </div>
-        )}
+              <span className="font-bold text-[#1D1E20]">৳{day.total.toFixed(0)}</span>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

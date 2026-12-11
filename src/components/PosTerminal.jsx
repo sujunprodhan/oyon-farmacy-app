@@ -449,7 +449,7 @@ const PosTerminal = ({
           id="printable-invoice"
           className="bg-white border border-[#E5E7FB] rounded-2xl p-6 shadow-sm"
         >
-          <div className="flex items-start justify-between gap-4 mb-4 pb-3 border-b border-[#E5E7FB]">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4 pb-3 border-b border-[#E5E7FB]">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-[#673DE6]">
                 {shopName}

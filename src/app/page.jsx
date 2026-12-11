@@ -1,75 +1,88 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
-import { FaCashRegister, FaChartLine, FaShieldAlt } from 'react-icons/fa';
+import { getServerSession } from 'next-auth';
+import { FaCapsules, FaCashRegister, FaHeadset, FaTachometerAlt } from 'react-icons/fa';
+import { authOptions } from '@/lib/authOptions';
+import AvatarCircle from '@/components/ui/AvatarCircle';
+import { DashboardSkeleton } from '@/components/ui/Skeleton';
+import LoginForm from '@/layout/LoginForm';
+
+async function HomeContent() {
+  const session = await getServerSession(authOptions);
+
+  if (!session?.user) {
+    return <LoginForm />;
+  }
+
+  return (
+    <div
+      style={{
+        backgroundImage:
+          "linear-gradient(135deg, rgba(19, 17, 41, 0.45) 0%, rgba(103, 61, 230, 0.25) 100%), url('/images/home-bg.jpg')",
+      }}
+      className="min-h-[calc(100vh-64px)] bg-cover bg-center flex items-center justify-center px-4 py-10"
+    >
+      <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-white/60 overflow-hidden">
+        <div className="hostinger-gradient px-6 pt-7 pb-10 text-center text-white">
+          <p className="text-[11px] font-semibold uppercase tracking-widest text-white/80">
+            {session.user.shopName || 'Oyon Pharmacy'}
+          </p>
+          <h1 className="text-2xl font-bold mt-1">Welcome Back, {session.user.name}</h1>
+        </div>
+
+        <div className="flex justify-center -mt-7">
+          <div className="p-1 rounded-full bg-white shadow-lg">
+            <AvatarCircle name={session.user.name} image={session.user.image} size="lg" />
+          </div>
+        </div>
+
+        <div className="px-7 pt-4 pb-7 text-center">
+          <span className="inline-block text-[11px] font-bold uppercase px-3 py-1 rounded-full bg-[#F4F5FF] text-[#673DE6] mb-4">
+            Role: {session.user.role || 'user'}
+          </span>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Link
+              href="/pos"
+              className="btn bg-gradient-to-r from-[#5025D1] to-[#673DE6] hover:from-[#2F1C6A] hover:to-[#5025D1] text-white border-none rounded-xl h-12 font-semibold shadow-sm"
+            >
+              <FaCashRegister size={15} />
+              Open POS Billing
+            </Link>
+            <Link
+              href="/dashboard"
+              className="btn bg-[#F4F5FF] hover:bg-[#E5E7FB] text-[#2F1C6A] border border-[#E5E7FB] rounded-xl h-12 font-semibold"
+            >
+              <FaTachometerAlt size={15} className="text-[#673DE6]" />
+              Open Dashboard
+            </Link>
+          </div>
+
+          <Link
+            href="/product"
+            className="btn btn-ghost btn-sm text-[#673DE6] mt-4 inline-flex items-center gap-1.5"
+          >
+            <FaCapsules size={14} />
+            Browse All Medicines
+          </Link>
+
+          <div className="mt-5 pt-4 border-t border-[#E5E7FB] flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-[#6B7280]">
+            <span>Powered by Oyon Pharmacy</span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F4F5FF] text-[#2F1C6A] font-medium">
+              <FaHeadset size={11} className="text-[#673DE6]" />
+              POS Active
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function Home() {
   return (
-    <div className="max-w-7xl mx-auto px-4 py-10 space-y-8">
-      {/* Hostinger-style Gradient Banner */}
-      <section className="hostinger-gradient rounded-2xl p-6 md:p-10 text-white shadow-md flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="max-w-2xl">
-          <span className="inline-block text-xs font-semibold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full mb-3">
-            Medicine Shop &amp; POS Software
-          </span>
-          <h1 className="text-3xl md:text-4xl font-bold leading-tight">
-            Manage your pharmacy inventory &amp; POS billing effortlessly
-          </h1>
-          <p className="text-white/85 mt-2 text-sm md:text-base">
-            Track medicine stock, generate fast customer invoices, and monitor daily sales from a
-            clean, light-mode dashboard.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-3 shrink-0">
-          <Link
-            href="/pos"
-            className="btn bg-white text-[#2F1C6A] hover:bg-[#F4F5FF] border-none rounded-xl font-semibold px-6"
-          >
-            Open POS Billing
-          </Link>
-          <Link
-            href="/dashboard"
-            className="btn bg-white/15 hover:bg-white/25 text-white border border-white/30 rounded-xl font-semibold px-6"
-          >
-            Dashboard
-          </Link>
-        </div>
-      </section>
-
-      {/* Feature Cards */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-6 shadow-sm hover:shadow-md transition-shadow">
-          <div className="w-11 h-11 rounded-xl bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center mb-4">
-            <FaShieldAlt size={20} />
-          </div>
-          <h2 className="text-lg font-bold text-[#2F1C6A]">1. Secure Shop Account</h2>
-          <p className="text-sm text-[#6B7280] mt-1.5">
-            Register or sign in to access your personal pharmacy dashboard and protected POS
-            counter.
-          </p>
-        </div>
-
-        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-6 shadow-sm hover:shadow-md transition-shadow">
-          <div className="w-11 h-11 rounded-xl bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center mb-4">
-            <FaChartLine size={20} />
-          </div>
-          <h2 className="text-lg font-bold text-[#2F1C6A]">2. Smart Stock Control</h2>
-          <p className="text-sm text-[#6B7280] mt-1.5">
-            Add medicines with generic name, category, unit price, and expiry date with low-stock
-            alerts.
-          </p>
-        </div>
-
-        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-6 shadow-sm hover:shadow-md transition-shadow">
-          <div className="w-11 h-11 rounded-xl bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center mb-4">
-            <FaCashRegister size={20} />
-          </div>
-          <h2 className="text-lg font-bold text-[#2F1C6A]">3. Instant POS Invoices</h2>
-          <p className="text-sm text-[#6B7280] mt-1.5">
-            Search medicines, adjust quantities, apply discounts, auto-deduct stock, and print
-            receipts.
-          </p>
-        </div>
-      </section>
-    </div>
+    <Suspense fallback={<DashboardSkeleton />}>
+      <HomeContent />
+    </Suspense>
   );
 }

@@ -40,6 +40,12 @@
   background-repeat: no-repeat;
 }
 
+@media (max-width: 768px) {
+  .pharmacy-body-bg {
+    background-attachment: scroll;
+  }
+}
+
 @media print {
   @page {
     margin: 12mm;

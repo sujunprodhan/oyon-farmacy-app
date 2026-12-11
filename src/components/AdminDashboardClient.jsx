@@ -806,14 +806,14 @@ const AdminDashboardClient = ({
               value={empName}
               onChange={(e) => setEmpName(e.target.value)}
               placeholder="Employee Name"
-              className="input input-bordered input-sm bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
+              className="input input-bordered input-sm w-full sm:w-auto bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
             />
             <input
               type="text"
               value={empPhone}
               onChange={(e) => setEmpPhone(e.target.value)}
               placeholder="Phone (optional)"
-              className="input input-bordered input-sm bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
+              className="input input-bordered input-sm w-full sm:w-auto bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
             />
             <button
               type="submit"

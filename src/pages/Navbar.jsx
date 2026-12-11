@@ -3,7 +3,13 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
-import { FaCashRegister, FaChevronDown, FaSignOutAlt, FaTachometerAlt, FaUserShield } from 'react-icons/fa';
+import {
+  FaCashRegister,
+  FaChevronDown,
+  FaSignOutAlt,
+  FaTachometerAlt,
+  FaUserShield,
+} from 'react-icons/fa';
 import BrandLogo from '@/components/BrandLogo';
 import AvatarCircle from '@/components/ui/AvatarCircle';
 import { Skeleton } from '@/components/ui/Skeleton';

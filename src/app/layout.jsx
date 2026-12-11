@@ -1,7 +1,7 @@
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
-import Navbar from '@/pages/Navbar';
-import Footer from '@/pages/Footer';
+import Navbar from '@/sections/Navbar';
+import Footer from '@/sections/Footer';
 import AuthProvider from '@/provider/AuthProvider';
 
 const geistSans = Geist({

@@ -13,6 +13,7 @@ const nextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,
+  serverExternalPackages: ['mongodb'],
   turbopack: {
     rules: {
       "*.css": {

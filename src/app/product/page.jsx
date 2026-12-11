@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import Products from '@/pages/Porducts';
+import Products from '@/sections/Porducts';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
 
 const ProductPage = () => {

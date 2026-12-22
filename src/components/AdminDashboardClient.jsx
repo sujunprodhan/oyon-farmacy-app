@@ -1,24 +1,37 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
+  FaBars,
+  FaBolt,
   FaBoxOpen,
   FaCamera,
   FaCapsules,
+  FaCashRegister,
+  FaClock,
+  FaCloudDownloadAlt,
   FaEdit,
   FaExclamationTriangle,
   FaFileInvoiceDollar,
   FaPlus,
+  FaReceipt,
+  FaSearch,
+  FaTachometerAlt,
+  FaTimes,
   FaUsers,
+  FaUserShield,
+  FaUserTie,
 } from 'react-icons/fa';
 import {
   addMedicine,
   adjustMedicineStock,
+  bulkImportMedicines,
   deleteMedicine,
   updateMedicine,
 } from '@/actions/server/medicine';
+import { searchExternalMedicines } from '@/actions/server/medicineApi';
 import { deleteUser, updateMyProfile, updateUserRole } from '@/actions/server/auth';
 import {
   addShopEmployee,
@@ -52,6 +65,18 @@ const DEFAULT_CATEGORIES = [
   'Inhaler',
 ];
 
+const DEFAULT_COMPANIES = [
+  'Square',
+  'Beximco',
+  'Incepta',
+  'Renata',
+  'Opsonin',
+  'Eskayef',
+  'Aristopharma',
+  'ACI',
+  'Healthcare',
+];
+
 const AdminDashboardClient = ({
   user,
   initialMedicines = [],
@@ -61,16 +86,26 @@ const AdminDashboardClient = ({
 }) => {
   const toast = useToast();
   const { update: updateSession } = useSession();
+
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [activeNav, setActiveNav] = useState('overview');
+  const [clockText, setClockText] = useState('');
+  const [greeting, setGreeting] = useState('Welcome');
+
   const [adminImage, setAdminImage] = useState(user.image || '');
   const [medicines, setMedicines] = useState(initialMedicines);
   const [sales] = useState(initialSales);
   const [users, setUsers] = useState(initialUsers);
   const [employees, setEmployees] = useState(initialEmployees);
+
+  // Employee form state
   const [empName, setEmpName] = useState('');
   const [empPhone, setEmpPhone] = useState('');
   const [empImage, setEmpImage] = useState('');
   const [editingEmpId, setEditingEmpId] = useState(null);
   const [addingEmp, setAddingEmp] = useState(false);
+
+  // Medicine form state
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
   const [keepCompany, setKeepCompany] = useState(true);
@@ -86,8 +121,44 @@ const AdminDashboardClient = ({
   const [statusMsg, setStatusMsg] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // External Medicine API search state
+  const [apiQuery, setApiQuery] = useState('');
+  const [apiResults, setApiResults] = useState([]);
+  const [apiLoading, setApiLoading] = useState(false);
+  const [apiError, setApiError] = useState('');
+
+  useEffect(() => {
+    const updateClock = () => {
+      const now = new Date();
+      setClockText(
+        now.toLocaleTimeString('en-US', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        })
+      );
+      const hr = now.getHours();
+      setGreeting(hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening');
+    };
+    updateClock();
+    const timer = setInterval(updateClock, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   const totalRevenue = sales.reduce((sum, s) => sum + Number(s.total ?? 0), 0);
+  const todaySales = useMemo(() => {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    return sales
+      .filter((s) => s.createdAt && new Date(s.createdAt).toISOString().slice(0, 10) === todayKey)
+      .reduce((sum, s) => sum + Number(s.total ?? 0), 0);
+  }, [sales]);
+
   const lowStockCount = medicines.filter((m) => Number(m.stock ?? 0) <= 10).length;
+  const expiringCount = useMemo(() => {
+    const threshold = new Date();
+    threshold.setDate(threshold.getDate() + 30);
+    return medicines.filter((m) => m.expiryDate && new Date(m.expiryDate) <= threshold).length;
+  }, [medicines]);
 
   const existingCompanies = useMemo(() => {
     const set = new Set();
@@ -102,38 +173,13 @@ const AdminDashboardClient = ({
     return Array.from(new Set([...DEFAULT_CATEGORIES, ...customCategories, ...fromMedicines]));
   }, [customCategories, medicines]);
 
-  const handleAddCustomCategory = () => {
-    const clean = newCategory.trim();
-    if (!clean) return;
-    setCustomCategories((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
-    setForm((prev) => ({ ...prev, category: clean }));
-    setNewCategory('');
-    setAddingCategory(false);
-  };
-
-  const companySuggestions = useMemo(() => {
-    const defaults = [
-      'Square',
-      'Beximco',
-      'Incepta',
-      'Renata',
-      'Opsonin',
-      'Eskayef',
-      'Aristopharma',
-      'ACI',
-      'Healthcare',
-    ];
-    return Array.from(new Set([...existingCompanies, ...customCompanies, ...defaults])).sort();
-  }, [existingCompanies, customCompanies]);
-
-  const handleAddCustomCompany = () => {
-    const clean = newCompany.trim();
-    if (!clean) return;
-    setCustomCompanies((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
-    setForm((prev) => ({ ...prev, companyName: clean }));
-    setNewCompany('');
-    setAddingCompany(false);
-  };
+  const companySuggestions = useMemo(
+    () =>
+      Array.from(
+        new Set([...existingCompanies, ...customCompanies, ...DEFAULT_COMPANIES])
+      ).sort(),
+    [existingCompanies, customCompanies]
+  );
 
   const filteredMedicines = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -153,8 +199,104 @@ const AdminDashboardClient = ({
     });
   }, [medicines, search, selectedCompany]);
 
+  const jumpTo = (id, navKey) => {
+    setActiveNav(navKey);
+    setSidebarOpen(false);
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const handleChange = (e) => {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+  };
+
+  const handleAddCustomCompany = () => {
+    const clean = newCompany.trim();
+    if (!clean) return;
+    setCustomCompanies((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+    setForm((prev) => ({ ...prev, companyName: clean }));
+    setNewCompany('');
+    setAddingCompany(false);
+  };
+
+  const handleAddCustomCategory = () => {
+    const clean = newCategory.trim();
+    if (!clean) return;
+    setCustomCategories((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+    setForm((prev) => ({ ...prev, category: clean }));
+    setNewCategory('');
+    setAddingCategory(false);
+  };
+
+  const handleApiSearch = async (e) => {
+    e.preventDefault();
+    if (!apiQuery.trim()) return;
+    setApiLoading(true);
+    setApiError('');
+    const res = await searchExternalMedicines(apiQuery);
+    console.log('API Medicines:', res);
+    setApiLoading(false);
+    if (!res.ok) {
+      setApiError(res.message);
+      setApiResults([]);
+      return;
+    }
+    setApiResults(res.items || []);
+    if ((res.items || []).length === 0) {
+      setApiError('No medicines matched your query in the external API.');
+    }
+  };
+
+  const handleImportFromApi = (item) => {
+    if (item.companyName) {
+      setCustomCompanies((prev) =>
+        prev.includes(item.companyName) ? prev : [...prev, item.companyName]
+      );
+    }
+    if (item.category) {
+      setCustomCategories((prev) =>
+        prev.includes(item.category) ? prev : [...prev, item.category]
+      );
+    }
+    setEditingId(null);
+    setForm({
+      name: item.name || '',
+      companyName: item.companyName || '',
+      genericName: item.genericName || '',
+      category: item.category || 'Tablet',
+      mg: item.mg || '',
+      unit: item.unit || 'Pcs',
+      price: item.price ? String(item.price) : '',
+      stock: '50',
+      expiryDate: '',
+    });
+    toast.info('Imported to form', `${item.name} loaded into Add Medicine form.`);
+    jumpTo('sec-add-medicine', 'add-medicine');
+  };
+
+  const handleSaveOneFromApi = async (item) => {
+    const res = await bulkImportMedicines([item], 50);
+    console.log('Saved 1 Medicine to MongoDB:', res);
+    if (!res.ok) {
+      toast.error('Save failed', res.message);
+      return;
+    }
+    setMedicines((prev) => [...res.inserted, ...prev]);
+    toast.success('Saved to MongoDB', `${item.name} added to stock (50 pcs).`);
+  };
+
+  const handleSaveAllFromApi = async () => {
+    if (apiResults.length === 0) return;
+    setApiLoading(true);
+    const res = await bulkImportMedicines(apiResults, 50);
+    console.log('Saved All Medicines to MongoDB:', res);
+    setApiLoading(false);
+    if (!res.ok) {
+      toast.error('Import failed', res.message);
+      return;
+    }
+    setMedicines((prev) => [...res.inserted, ...prev]);
+    toast.success('Bulk Import Complete', res.message);
   };
 
   const handleSubmitMedicine = async (e) => {
@@ -212,6 +354,7 @@ const AdminDashboardClient = ({
       expiryDate: med.expiryDate || '',
     });
     setStatusMsg(`Editing "${med.name || med.title}"`);
+    jumpTo('sec-add-medicine', 'add-medicine');
   };
 
   const handleCancelEdit = () => {
@@ -353,674 +496,984 @@ const AdminDashboardClient = ({
     toast.info('Employee removed', `${emp.name} removed from shop staff.`);
   };
 
+  const kpiCards = [
+    {
+      label: "TODAY'S SALES",
+      value: `৳${todaySales.toFixed(0)}`,
+      icon: FaFileInvoiceDollar,
+      gradient: 'from-[#4C2AC2] to-[#2F1C6A]',
+    },
+    {
+      label: 'TOTAL SHOP SALES',
+      value: `৳${totalRevenue.toFixed(0)}`,
+      icon: FaCashRegister,
+      gradient: 'from-[#1D4ED8] to-[#1E3A8A]',
+    },
+    {
+      label: 'TOTAL MEDICINES',
+      value: medicines.length,
+      icon: FaCapsules,
+      gradient: 'from-[#0D9488] to-[#115E59]',
+    },
+    {
+      label: 'LOW STOCK ITEMS',
+      value: lowStockCount,
+      icon: FaExclamationTriangle,
+      gradient: 'from-[#C2410C] to-[#7C2D12]',
+    },
+    {
+      label: 'EXPIRING / EXPIRED',
+      value: expiringCount,
+      icon: FaClock,
+      gradient: 'from-[#BE123C] to-[#881337]',
+    },
+    {
+      label: 'TOTAL INVOICES',
+      value: sales.length,
+      icon: FaReceipt,
+      gradient: 'from-[#6D28D9] to-[#4C1D95]',
+    },
+    {
+      label: 'SHOP EMPLOYEES',
+      value: employees.length,
+      icon: FaUserTie,
+      gradient: 'from-[#0284C7] to-[#075985]',
+    },
+    {
+      label: 'REGISTERED USERS',
+      value: users.length,
+      icon: FaUsers,
+      gradient: 'from-[#4338CA] to-[#312E81]',
+    },
+  ];
+
+  const navLinks = [
+    { key: 'overview', label: 'Main Dashboard', target: 'sec-overview', icon: FaTachometerAlt },
+    { key: 'api-import', label: 'Medicine API Import', target: 'sec-api-import', icon: FaCloudDownloadAlt },
+    { key: 'add-medicine', label: 'Add Medicine', target: 'sec-add-medicine', icon: FaBoxOpen },
+    { key: 'stocks', label: 'Product Stocks', target: 'sec-stocks', icon: FaCapsules },
+    { key: 'employees', label: 'Shop Employees', target: 'sec-employees', icon: FaUserTie },
+    { key: 'invoices', label: 'Sold Invoices', target: 'sec-invoices', icon: FaReceipt },
+    { key: 'users', label: 'User Management', target: 'sec-users', icon: FaUserShield },
+  ];
+
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
-      {/* Top Admin Banner */}
-      <div className="hostinger-gradient rounded-2xl p-6 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="relative group shrink-0">
-            <AvatarCircle
-              name={user.name}
-              image={adminImage}
-              size="lg"
-              className="border-2 border-white/60 shadow"
-            />
-            <label
-              title="Change Admin Photo"
-              className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-white text-[#673DE6] flex items-center justify-center shadow cursor-pointer hover:bg-[#F4F5FF]"
-            >
-              <FaCamera size={11} />
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleAdminPhotoChange}
-                className="hidden"
-              />
-            </label>
-          </div>
+    <div className="min-h-[calc(100vh-64px)] bg-[#0E0C1D] text-white flex relative">
+      {/* Mobile Sidebar Backdrop */}
+      {sidebarOpen && (
+        <div
+          onClick={() => setSidebarOpen(false)}
+          className="fixed inset-0 bg-black/60 z-30 lg:hidden"
+        />
+      )}
 
-          <div>
-            <span className="text-xs font-semibold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">
-              Admin Control Panel
-            </span>
-            <h1 className="text-2xl font-bold mt-2">{user.shopName || 'Oyon Pharmacy'}</h1>
-            <p className="text-sm text-white/80">
-              Admin: <span className="font-semibold text-white">{user.name}</span> ({user.email})
-            </p>
-          </div>
-        </div>
-        <Link
-          href="/pos"
-          className="btn bg-white text-[#2F1C6A] hover:bg-[#F4F5FF] border-none rounded-xl font-semibold px-5 shrink-0"
-        >
-          Open POS Billing
-        </Link>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-[#6B7280] uppercase">Total Medicines</p>
-            <p className="text-2xl font-bold text-[#2F1C6A] mt-1">{medicines.length}</p>
-          </div>
-          <div className="w-11 h-11 rounded-xl bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center">
-            <FaCapsules size={20} />
-          </div>
-        </div>
-
-        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-[#6B7280] uppercase">Low Stock (&le; 10)</p>
-            <p className="text-2xl font-bold text-amber-600 mt-1">{lowStockCount}</p>
-          </div>
-          <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-            <FaExclamationTriangle size={20} />
-          </div>
-        </div>
-
-        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-[#6B7280] uppercase">Total Shop Sales</p>
-            <p className="text-2xl font-bold text-[#00B090] mt-1">৳{totalRevenue.toFixed(0)}</p>
-          </div>
-          <div className="w-11 h-11 rounded-xl bg-emerald-50 text-[#00B090] flex items-center justify-center">
-            <FaFileInvoiceDollar size={20} />
-          </div>
-        </div>
-
-        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium text-[#6B7280] uppercase">Registered Users</p>
-            <p className="text-2xl font-bold text-[#2F1C6A] mt-1">{users.length}</p>
-          </div>
-          <div className="w-11 h-11 rounded-xl bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center">
-            <FaUsers size={20} />
-          </div>
-        </div>
-      </div>
-
-      {/* Sales Bar Chart & Employee Performance */}
-      <AdminSalesCharts sales={sales} users={users} employees={employees} />
-
-      {/* Add / Edit Medicine Form */}
-      <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-6 shadow-sm">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <span className="w-8 h-8 rounded-lg bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center">
-              {editingId ? <FaEdit size={15} /> : <FaBoxOpen size={15} />}
-            </span>
-            <h2 className="text-lg font-bold text-[#2F1C6A]">
-              {editingId ? 'Edit Medicine Product' : 'Add New Medicine Product'}
-            </h2>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {!editingId && (
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-[#2F1C6A] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={keepCompany}
-                  onChange={(e) => setKeepCompany(e.target.checked)}
-                  className="checkbox checkbox-xs checkbox-primary"
-                />
-                Keep Company Selected
-              </label>
-            )}
-            {editingId && (
-              <button
-                type="button"
-                onClick={handleCancelEdit}
-                className="btn btn-sm btn-ghost text-[#6B7280]"
-              >
-                Cancel Edit
-              </button>
-            )}
-          </div>
-        </div>
-
-        {statusMsg && (
-          <div className="rounded-xl bg-[#F4F5FF] border border-[#E5E7FB] text-[#2F1C6A] px-4 py-2.5 text-sm mb-4">
-            {statusMsg}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmitMedicine} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-          <input
-            type="text"
-            name="name"
-            required
-            value={form.name}
-            onChange={handleChange}
-            placeholder="Medicine Name (e.g. Napa)"
-            className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
-          />
-          {addingCompany ? (
-            <div className="flex gap-1.5">
-              <input
-                type="text"
-                value={newCompany}
-                onChange={(e) => setNewCompany(e.target.value)}
-                placeholder="New Company (e.g. Acme)"
-                className="input input-bordered w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
-              />
-              <button
-                type="button"
-                onClick={handleAddCustomCompany}
-                className="btn bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-xl px-3"
-              >
-                Add
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAddingCompany(false);
-                  setNewCompany('');
-                }}
-                className="btn btn-ghost rounded-xl px-2 text-[#6B7280]"
-              >
-                ✕
-              </button>
-            </div>
-          ) : (
-            <div className="flex gap-1.5">
-              <select
-                name="companyName"
-                value={form.companyName}
-                onChange={handleChange}
-                className="select select-bordered w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
-              >
-                <option value="">Select Company</option>
-                {companySuggestions.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => setAddingCompany(true)}
-                title="Create New Company"
-                className="btn bg-[#F4F5FF] hover:bg-[#673DE6] text-[#673DE6] hover:text-white border border-[#E5E7FB] rounded-xl px-3 shrink-0 font-semibold"
-              >
-                + New
-              </button>
-            </div>
-          )}
-          <input
-            type="text"
-            name="genericName"
-            value={form.genericName}
-            onChange={handleChange}
-            placeholder="Generic (e.g. Paracetamol)"
-            className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
-          />
-          {addingCategory ? (
-            <div className="flex gap-1.5">
-              <input
-                type="text"
-                value={newCategory}
-                onChange={(e) => setNewCategory(e.target.value)}
-                placeholder="New Category (e.g. Cream)"
-                className="input input-bordered w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
-              />
-              <button
-                type="button"
-                onClick={handleAddCustomCategory}
-                className="btn bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-xl px-3"
-              >
-                Add
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAddingCategory(false);
-                  setNewCategory('');
-                }}
-                className="btn btn-ghost rounded-xl px-2 text-[#6B7280]"
-              >
-                ✕
-              </button>
-            </div>
-          ) : (
-            <div className="flex gap-1.5">
-              <select
-                name="category"
-                value={form.category}
-                onChange={handleChange}
-                className="select select-bordered w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
-              >
-                {categoryOptions.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => setAddingCategory(true)}
-                title="Create New Category"
-                className="btn bg-[#F4F5FF] hover:bg-[#673DE6] text-[#673DE6] hover:text-white border border-[#E5E7FB] rounded-xl px-3 shrink-0 font-semibold"
-              >
-                + New
-              </button>
-            </div>
-          )}
-          <input
-            type="text"
-            name="mg"
-            value={form.mg}
-            onChange={handleChange}
-            placeholder="MG / Strength (e.g. 500mg)"
-            className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
-          />
-          <input
-            type="number"
-            name="price"
-            required
-            min={0}
-            step="0.01"
-            value={form.price}
-            onChange={handleChange}
-            placeholder="Price (৳)"
-            className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
-          />
-          <input
-            type="number"
-            name="stock"
-            required
-            min={0}
-            value={form.stock}
-            onChange={handleChange}
-            placeholder="Stock Quantity"
-            className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
-          />
-          <input
-            type="text"
-            name="unit"
-            value={form.unit}
-            onChange={handleChange}
-            placeholder="Unit (Pcs, Box, Strip)"
-            className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
-          />
-          <input
-            type="date"
-            name="expiryDate"
-            value={form.expiryDate}
-            onChange={handleChange}
-            className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
-          />
-          <button
-            type="submit"
-            disabled={saving}
-            className="btn bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-xl font-semibold"
-          >
-            {editingId ? <FaEdit size={13} /> : <FaPlus size={13} />}
-            {saving ? 'Saving...' : editingId ? 'Update Medicine' : 'Add Medicine'}
-          </button>
-        </form>
-      </div>
-
-      {/* Stock Management Table */}
-      <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-          <h2 className="text-lg font-bold text-[#2F1C6A]">Stock &amp; Medicine Management</h2>
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            <select
-              value={selectedCompany}
-              onChange={(e) => setSelectedCompany(e.target.value)}
-              className="select select-bordered select-sm bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg sm:w-44"
-            >
-              <option value="All">All Companies</option>
-              {existingCompanies.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, category, mg..."
-              className="input input-bordered input-sm w-full sm:w-64 bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
-            />
-          </div>
-        </div>
-
-        <div className="overflow-x-auto max-h-[420px]">
-          <table className="table table-sm">
-            <thead className="text-[#2F1C6A] bg-[#F6F7FE]">
-              <tr>
-                <th>Medicine</th>
-                <th>Company</th>
-                <th>Category / MG</th>
-                <th>Price</th>
-                <th>Stock Control</th>
-                <th>Expiry</th>
-                <th className="text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredMedicines.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="text-center text-[#6B7280] py-8">
-                    No medicines found.
-                  </td>
-                </tr>
-              ) : (
-                filteredMedicines.map((med) => (
-                  <tr key={med._id} className="hover:bg-[#F6F7FE]/60">
-                    <td>
-                      <div className="font-semibold text-[#1D1E20]">{med.name || med.title}</div>
-                      <div className="text-xs text-[#6B7280]">{med.genericName || '-'}</div>
-                    </td>
-                    <td className="text-sm">{med.companyName || '-'}</td>
-                    <td>
-                      <span className="badge badge-sm bg-[#F4F5FF] text-[#673DE6] border-none mr-1">
-                        {med.category || 'Tablet'}
-                      </span>
-                      {med.mg && <span className="text-xs text-[#6B7280]">{med.mg}</span>}
-                    </td>
-                    <td className="font-semibold text-[#2F1C6A]">৳{Number(med.price ?? 0)}</td>
-                    <td>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleStockStep(med, -1)}
-                          className="btn btn-xs bg-white border-[#E5E7FB] hover:border-[#673DE6]"
-                        >
-                          -
-                        </button>
-                        <span
-                          className={`badge badge-sm font-semibold min-w-[3rem] justify-center border-none ${
-                            Number(med.stock ?? 0) <= 10
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-emerald-100 text-emerald-800'
-                          }`}
-                        >
-                          {med.stock ?? 0}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleStockStep(med, 10)}
-                          title="Add 10 to stock"
-                          className="btn btn-xs bg-white border-[#E5E7FB] hover:border-[#673DE6]"
-                        >
-                          +10
-                        </button>
-                      </div>
-                    </td>
-                    <td className="text-xs text-[#6B7280]">{med.expiryDate || '-'}</td>
-                    <td className="text-right space-x-1">
-                      <button
-                        type="button"
-                        onClick={() => handleStartEdit(med)}
-                        className="btn btn-ghost btn-xs text-[#673DE6] hover:bg-[#F4F5FF]"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteMedicine(med._id)}
-                        className="btn btn-ghost btn-xs text-red-600 hover:bg-red-50"
-                      >
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Shop Employees (No Login Needed) */}
-      <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
-          <div>
-            <h2 className="text-lg font-bold text-[#2F1C6A]">
-              Shop Employees ({employees.length})
-            </h2>
-            <p className="text-xs text-[#6B7280]">
-              Add employees by name (no login/password needed) to select them on POS bills
-            </p>
-          </div>
-          <form onSubmit={handleAddEmployee} className="flex flex-wrap items-center gap-2">
-            <label
-              title="Upload Employee Photo"
-              className="inline-flex items-center gap-1.5 cursor-pointer bg-[#F4F5FF] hover:bg-[#E5E7FB] border border-[#E5E7FB] rounded-lg px-2 py-1 text-xs font-medium text-[#2F1C6A]"
-            >
-              <AvatarCircle name={empName || 'E'} image={empImage} size="xs" />
-              <span>Photo</span>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleEmpFileChange}
-                className="hidden"
-              />
-            </label>
-            <input
-              type="text"
-              required
-              value={empName}
-              onChange={(e) => setEmpName(e.target.value)}
-              placeholder="Employee Name"
-              className="input input-bordered input-sm w-full sm:w-auto bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
-            />
-            <input
-              type="text"
-              value={empPhone}
-              onChange={(e) => setEmpPhone(e.target.value)}
-              placeholder="Phone (optional)"
-              className="input input-bordered input-sm w-full sm:w-auto bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
-            />
+      {/* Left Dark Navy/Violet Sidebar */}
+      <aside
+        className={`fixed lg:sticky top-0 left-0 z-40 h-screen w-64 bg-[#131129] border-r border-white/10 flex flex-col justify-between transition-transform duration-200 shrink-0 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
+      >
+        <div className="p-4 space-y-4 overflow-y-auto">
+          <div className="flex items-center justify-between lg:hidden">
+            <span className="font-bold text-sm text-white">Navigation</span>
             <button
-              type="submit"
-              disabled={addingEmp}
-              className="btn btn-sm bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-lg"
+              type="button"
+              onClick={() => setSidebarOpen(false)}
+              className="btn btn-ghost btn-xs text-white"
             >
-              {editingEmpId ? <FaEdit size={11} /> : <FaPlus size={11} />}
-              {addingEmp ? 'Saving...' : editingEmpId ? 'Update' : 'Add Employee'}
+              <FaTimes size={14} />
             </button>
-            {editingEmpId && (
-              <button
-                type="button"
-                onClick={handleCancelEditEmp}
-                className="btn btn-sm btn-ghost text-[#6B7280]"
-              >
-                Cancel
-              </button>
-            )}
-          </form>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="table table-sm">
-            <thead className="text-[#2F1C6A] bg-[#F6F7FE]">
-              <tr>
-                <th>Employee Name</th>
-                <th>Phone</th>
-                <th className="text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {employees.length === 0 ? (
-                <tr>
-                  <td colSpan={3} className="text-center text-[#6B7280] py-5">
-                    No shop employees added yet. Add your 3 employees above.
-                  </td>
-                </tr>
-              ) : (
-                employees.map((emp) => (
-                  <tr key={emp._id}>
-                    <td>
-                      <div className="flex items-center gap-2.5">
-                        <AvatarCircle name={emp.name} image={emp.image} size="sm" />
-                        <span className="font-semibold text-[#1D1E20]">{emp.name}</span>
-                      </div>
-                    </td>
-                    <td className="text-xs text-[#6B7280]">{emp.phone || '-'}</td>
-                    <td className="text-right space-x-1">
-                      <button
-                        type="button"
-                        onClick={() => handleStartEditEmp(emp)}
-                        className="btn btn-ghost btn-xs text-[#673DE6] hover:bg-[#F4F5FF]"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveShopEmployee(emp)}
-                        className="btn btn-ghost btn-xs text-red-600 hover:bg-red-50"
-                      >
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Users & Role Management & All Shop Invoices */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-lg font-bold text-[#2F1C6A]">
-              User &amp; Role Management ({users.length})
-            </h2>
           </div>
-          <div className="overflow-x-auto max-h-72">
-            <table className="table table-sm">
-              <thead className="text-[#2F1C6A] bg-[#F6F7FE]">
-                <tr>
-                  <th>User</th>
-                  <th>Role</th>
-                  <th className="text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.length === 0 ? (
+
+          {/* Owner Profile Card */}
+          <div className="rounded-2xl bg-[#1C1838] border border-white/10 p-3.5">
+            <div className="flex items-center gap-3">
+              <div className="relative shrink-0">
+                <AvatarCircle
+                  name={user.name}
+                  image={adminImage}
+                  size="md"
+                  className="border border-white/30"
+                />
+                <label
+                  title="Change Admin Photo"
+                  className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#673DE6] text-white flex items-center justify-center shadow cursor-pointer hover:bg-[#8C85FF]"
+                >
+                  <FaCamera size={9} />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleAdminPhotoChange}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-white truncate">{user.name}</p>
+                <p className="text-[11px] text-emerald-400 font-medium">Owner • Online</p>
+              </div>
+            </div>
+            <div className="mt-2.5 flex items-center justify-between text-[10px] font-bold">
+              <span className="px-2 py-0.5 rounded bg-amber-400 text-[#131129]">
+                {user.shopName || 'Oyon Pharmacy'}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-[#673DE6] text-white uppercase">Admin</span>
+            </div>
+          </div>
+
+          {/* Quick POS CTA */}
+          <Link
+            href="/pos"
+            className="btn btn-sm w-full bg-amber-400 hover:bg-amber-300 text-[#131129] border-none rounded-xl font-bold"
+          >
+            <FaCashRegister size={13} />
+            Sell / POS Billing
+          </Link>
+
+          {/* Sidebar Nav Links */}
+          <nav className="space-y-1">
+            {navLinks.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeNav === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => jumpTo(item.target, item.key)}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors text-left ${
+                    isActive
+                      ? 'bg-[#673DE6] text-white shadow-sm'
+                      : 'text-white/75 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <Icon size={14} className={isActive ? 'text-white' : 'text-[#8C85FF]'} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="p-4 border-t border-white/10 text-[11px] text-white/50">
+          Oyon Pharmacy POS • v2.0
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Dark Bar */}
+        <div className="sticky top-0 z-20 bg-[#171430]/95 backdrop-blur border-b border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="btn btn-sm btn-ghost text-white lg:hidden px-2"
+              aria-label="Open menu"
+            >
+              <FaBars size={16} />
+            </button>
+            <Link
+              href="/pos"
+              className="btn btn-sm bg-amber-400 hover:bg-amber-300 text-[#131129] border-none rounded-lg font-bold px-4"
+            >
+              <FaCashRegister size={13} />
+              Sell
+            </Link>
+          </div>
+
+          <div className="flex items-center gap-3 flex-1 max-w-md">
+            <div className="relative w-full">
+              <FaSearch
+                size={12}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-white/50"
+              />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search medicine, company, mg..."
+                className="input input-sm w-full bg-white/10 border-white/15 text-white placeholder:text-white/50 pl-8 pr-14 rounded-lg focus:border-[#8C85FF] focus:outline-none"
+              />
+              <span className="hidden sm:inline-block absolute right-2 top-1/2 -translate-y-1/2 text-[10px] bg-white/10 text-white/70 px-1.5 py-0.5 rounded">
+                Ctrl K
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-mono font-bold bg-[#1F1B3E] border border-white/10 px-3 py-1.5 rounded-lg text-amber-300">
+              {clockText || '--:--:--'}
+            </span>
+            <span className="hidden md:inline-flex items-center gap-1.5 text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-3 py-1.5 rounded-lg">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              Live Data
+            </span>
+          </div>
+        </div>
+
+        {/* Dashboard Body */}
+        <div className="p-4 md:p-6 space-y-6 max-w-[1440px] w-full mx-auto">
+          {/* Welcome Header Card */}
+          <div
+            id="sec-overview"
+            className="rounded-2xl bg-gradient-to-r from-[#1D1842] via-[#271F57] to-[#1D1842] border border-white/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg"
+          >
+            <div className="flex items-center gap-3.5">
+              <span className="w-11 h-11 rounded-2xl bg-amber-400 text-[#131129] flex items-center justify-center shadow shrink-0">
+                <FaBolt size={18} />
+              </span>
+              <div>
+                <h1 className="text-xl md:text-2xl font-bold text-white">
+                  {greeting}, {user.shopName || 'Oyon Pharmacy'}
+                </h1>
+                <p className="text-xs text-white/70">
+                  Here&apos;s how your pharmacy inventory and POS sales are performing today.
+                </p>
+              </div>
+            </div>
+            <Link
+              href="/pos"
+              className="btn btn-sm bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-xl px-4 shrink-0"
+            >
+              Open POS Terminal
+            </Link>
+          </div>
+
+          {/* Gradient KPI Cards Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {kpiCards.map((card) => {
+              const Icon = card.icon;
+              return (
+                <div
+                  key={card.label}
+                  className={`rounded-2xl bg-gradient-to-br ${card.gradient} p-4 border border-white/10 shadow-md flex items-center justify-between`}
+                >
+                  <div>
+                    <p className="text-[11px] font-semibold tracking-wider text-white/80 uppercase">
+                      {card.label}
+                    </p>
+                    <p className="text-2xl font-extrabold text-white mt-1">{card.value}</p>
+                  </div>
+                  <span className="w-11 h-11 rounded-xl bg-white/15 text-white flex items-center justify-center shrink-0">
+                    <Icon size={18} />
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Analytics Section (Employee Sales + Dark 7-Day Report) */}
+          <AdminSalesCharts sales={sales} users={users} employees={employees} />
+
+          {/* External Medicine API Search & Import */}
+          <div
+            id="sec-api-import"
+            className="bg-white/95 backdrop-blur-sm text-[#1D1E20] rounded-2xl border border-[#E5E7FB] p-6 shadow-sm"
+          >
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center">
+                  <FaCloudDownloadAlt size={17} />
+                </span>
+                <div>
+                  <h2 className="text-lg font-bold text-[#2F1C6A]">
+                    BD Medicine API Search &amp; Import
+                  </h2>
+                  <p className="text-xs text-[#6B7280]">
+                    Search medicines from your connected API and import directly into your stock
+                    form
+                  </p>
+                </div>
+              </div>
+
+              <form onSubmit={handleApiSearch} className="flex items-center gap-2 w-full md:w-auto">
+                <input
+                  type="text"
+                  value={apiQuery}
+                  onChange={(e) => setApiQuery(e.target.value)}
+                  placeholder="Search API (e.g. Napa, Seclo)..."
+                  className="input input-bordered input-sm bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg w-full md:w-64"
+                />
+                <button
+                  type="submit"
+                  disabled={apiLoading}
+                  className="btn btn-sm bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-lg shrink-0"
+                >
+                  {apiLoading ? 'Searching...' : 'Search API'}
+                </button>
+              </form>
+            </div>
+
+            {apiError && (
+              <div className="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 px-4 py-2 text-xs mb-3">
+                {apiError}
+              </div>
+            )}
+
+            {apiResults.length > 0 && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-[#2F1C6A]">
+                    Found {apiResults.length} medicine(s) from API
+                  </p>
+                  <button
+                    type="button"
+                    disabled={apiLoading}
+                    onClick={handleSaveAllFromApi}
+                    className="btn btn-xs bg-[#00B090] hover:bg-[#00967a] text-white border-none rounded-lg px-3"
+                  >
+                    + Save All ({apiResults.length}) to MongoDB
+                  </button>
+                </div>
+                <div className="overflow-x-auto max-h-64">
+                  <table className="table table-sm">
+                    <thead className="bg-[#F6F7FE] text-[#2F1C6A]">
+                      <tr>
+                        <th>Medicine</th>
+                        <th>Company</th>
+                        <th>Generic</th>
+                        <th>Category / MG</th>
+                        <th>Price</th>
+                        <th className="text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {apiResults.map((item, idx) => (
+                        <tr key={`${item.name}-${idx}`} className="hover:bg-[#F6F7FE]/60">
+                          <td className="font-semibold text-[#2F1C6A]">{item.name}</td>
+                          <td className="text-xs">{item.companyName || '-'}</td>
+                          <td className="text-xs text-[#6B7280]">{item.genericName || '-'}</td>
+                          <td className="text-xs">
+                            {item.category} {item.mg ? `• ${item.mg}` : ''}
+                          </td>
+                          <td className="font-semibold">৳{item.price}</td>
+                          <td className="text-right space-x-1 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => handleSaveOneFromApi(item)}
+                              className="btn btn-xs bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-lg"
+                            >
+                              + Save to DB
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleImportFromApi(item)}
+                              className="btn btn-xs bg-[#F4F5FF] hover:bg-[#E5E7FB] text-[#2F1C6A] border-none rounded-lg"
+                            >
+                              Edit in Form
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Add / Edit Medicine Form */}
+          <div
+            id="sec-add-medicine"
+            className="bg-white/95 backdrop-blur-sm text-[#1D1E20] rounded-2xl border border-[#E5E7FB] p-6 shadow-sm"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-lg bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center">
+                  {editingId ? <FaEdit size={15} /> : <FaBoxOpen size={15} />}
+                </span>
+                <h2 className="text-lg font-bold text-[#2F1C6A]">
+                  {editingId ? 'Edit Medicine Product' : 'Add New Medicine Product'}
+                </h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                {!editingId && (
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#2F1C6A] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={keepCompany}
+                      onChange={(e) => setKeepCompany(e.target.checked)}
+                      className="checkbox checkbox-xs checkbox-primary"
+                    />
+                    Keep Company Selected
+                  </label>
+                )}
+                {editingId && (
+                  <button
+                    type="button"
+                    onClick={handleCancelEdit}
+                    className="btn btn-sm btn-ghost text-[#6B7280]"
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {statusMsg && (
+              <div className="rounded-xl bg-[#F4F5FF] border border-[#E5E7FB] text-[#2F1C6A] px-4 py-2.5 text-sm mb-4">
+                {statusMsg}
+              </div>
+            )}
+
+            <form
+              onSubmit={handleSubmitMedicine}
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5"
+            >
+              <input
+                type="text"
+                name="name"
+                required
+                value={form.name}
+                onChange={handleChange}
+                placeholder="Medicine Name (e.g. Napa)"
+                className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+              />
+              {addingCompany ? (
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={newCompany}
+                    onChange={(e) => setNewCompany(e.target.value)}
+                    placeholder="New Company (e.g. Acme)"
+                    className="input input-bordered w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomCompany}
+                    className="btn bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-xl px-3"
+                  >
+                    Add
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddingCompany(false);
+                      setNewCompany('');
+                    }}
+                    className="btn btn-ghost rounded-xl px-2 text-[#6B7280]"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-1.5">
+                  <select
+                    name="companyName"
+                    value={form.companyName}
+                    onChange={handleChange}
+                    className="select select-bordered w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+                  >
+                    <option value="">Select Company</option>
+                    {companySuggestions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setAddingCompany(true)}
+                    title="Create New Company"
+                    className="btn bg-[#F4F5FF] hover:bg-[#673DE6] text-[#673DE6] hover:text-white border border-[#E5E7FB] rounded-xl px-3 shrink-0 font-semibold"
+                  >
+                    + New
+                  </button>
+                </div>
+              )}
+              <input
+                type="text"
+                name="genericName"
+                value={form.genericName}
+                onChange={handleChange}
+                placeholder="Generic (e.g. Paracetamol)"
+                className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+              />
+              {addingCategory ? (
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value)}
+                    placeholder="New Category (e.g. Cream)"
+                    className="input input-bordered w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomCategory}
+                    className="btn bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-xl px-3"
+                  >
+                    Add
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddingCategory(false);
+                      setNewCategory('');
+                    }}
+                    className="btn btn-ghost rounded-xl px-2 text-[#6B7280]"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-1.5">
+                  <select
+                    name="category"
+                    value={form.category}
+                    onChange={handleChange}
+                    className="select select-bordered w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+                  >
+                    {categoryOptions.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setAddingCategory(true)}
+                    title="Create New Category"
+                    className="btn bg-[#F4F5FF] hover:bg-[#673DE6] text-[#673DE6] hover:text-white border border-[#E5E7FB] rounded-xl px-3 shrink-0 font-semibold"
+                  >
+                    + New
+                  </button>
+                </div>
+              )}
+              <input
+                type="text"
+                name="mg"
+                value={form.mg}
+                onChange={handleChange}
+                placeholder="MG / Strength (e.g. 500mg)"
+                className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+              />
+              <input
+                type="number"
+                name="price"
+                required
+                min={0}
+                step="0.01"
+                value={form.price}
+                onChange={handleChange}
+                placeholder="Price (৳)"
+                className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+              />
+              <input
+                type="number"
+                name="stock"
+                required
+                min={0}
+                value={form.stock}
+                onChange={handleChange}
+                placeholder="Stock Quantity"
+                className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+              />
+              <input
+                type="text"
+                name="unit"
+                value={form.unit}
+                onChange={handleChange}
+                placeholder="Unit (Pcs, Box, Strip)"
+                className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+              />
+              <input
+                type="date"
+                name="expiryDate"
+                value={form.expiryDate}
+                onChange={handleChange}
+                className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+              />
+              <button
+                type="submit"
+                disabled={saving}
+                className="btn bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-xl font-semibold"
+              >
+                {editingId ? <FaEdit size={13} /> : <FaPlus size={13} />}
+                {saving ? 'Saving...' : editingId ? 'Update Medicine' : 'Add Medicine'}
+              </button>
+            </form>
+          </div>
+
+          {/* Stock Management Table */}
+          <div
+            id="sec-stocks"
+            className="bg-white/95 backdrop-blur-sm text-[#1D1E20] rounded-2xl border border-[#E5E7FB] p-5 shadow-sm"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+              <h2 className="text-lg font-bold text-[#2F1C6A]">
+                Stock &amp; Medicine Management ({filteredMedicines.length})
+              </h2>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <select
+                  value={selectedCompany}
+                  onChange={(e) => setSelectedCompany(e.target.value)}
+                  className="select select-bordered select-sm bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg sm:w-44"
+                >
+                  <option value="All">All Companies</option>
+                  {existingCompanies.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search name, category, mg..."
+                  className="input input-bordered input-sm w-full sm:w-64 bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
+                />
+              </div>
+            </div>
+
+            <div className="overflow-x-auto max-h-[420px]">
+              <table className="table table-sm">
+                <thead className="text-[#2F1C6A] bg-[#F6F7FE]">
                   <tr>
-                    <td colSpan={3} className="text-center text-[#6B7280] py-6">
-                      No users found.
-                    </td>
+                    <th>Medicine</th>
+                    <th>Company</th>
+                    <th>Category / MG</th>
+                    <th>Price</th>
+                    <th>Stock Control</th>
+                    <th>Expiry</th>
+                    <th className="text-right">Actions</th>
                   </tr>
-                ) : (
-                  users.map((u) => {
-                    const isSelf = u._id === user.id;
-                    const isAdmin = u.role === 'admin';
-                    return (
-                      <tr key={u._id}>
+                </thead>
+                <tbody>
+                  {filteredMedicines.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="text-center text-[#6B7280] py-8">
+                        No medicines found.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredMedicines.map((med) => (
+                      <tr key={med._id} className="hover:bg-[#F6F7FE]/60">
                         <td>
-                          <div className="flex items-center gap-2.5">
-                            <AvatarCircle name={u.name} image={u.image} size="sm" />
-                            <div>
-                              <div className="font-semibold text-[#1D1E20]">{u.name}</div>
-                              <div className="text-xs text-[#6B7280]">{u.email}</div>
-                            </div>
+                          <div className="font-semibold text-[#1D1E20]">
+                            {med.name || med.title}
+                          </div>
+                          <div className="text-xs text-[#6B7280]">{med.genericName || '-'}</div>
+                        </td>
+                        <td className="text-sm">{med.companyName || '-'}</td>
+                        <td>
+                          <span className="badge badge-sm bg-[#F4F5FF] text-[#673DE6] border-none mr-1">
+                            {med.category || 'Tablet'}
+                          </span>
+                          {med.mg && <span className="text-xs text-[#6B7280]">{med.mg}</span>}
+                        </td>
+                        <td className="font-semibold text-[#2F1C6A]">৳{Number(med.price ?? 0)}</td>
+                        <td>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleStockStep(med, -1)}
+                              className="btn btn-xs bg-white border-[#E5E7FB] hover:border-[#673DE6]"
+                            >
+                              -
+                            </button>
+                            <span
+                              className={`badge badge-sm font-semibold min-w-[3rem] justify-center border-none ${
+                                Number(med.stock ?? 0) <= 10
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-emerald-100 text-emerald-800'
+                              }`}
+                            >
+                              {med.stock ?? 0}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleStockStep(med, 10)}
+                              title="Add 10 to stock"
+                              className="btn btn-xs bg-white border-[#E5E7FB] hover:border-[#673DE6]"
+                            >
+                              +10
+                            </button>
                           </div>
                         </td>
-                        <td>
-                          <span
-                            className={`badge badge-sm border-none font-semibold uppercase ${
-                              isAdmin
-                                ? 'bg-[#673DE6] text-white'
-                                : 'bg-[#F4F5FF] text-[#2F1C6A]'
-                            }`}
-                          >
-                            {u.role || 'user'}
-                          </span>
-                        </td>
+                        <td className="text-xs text-[#6B7280]">{med.expiryDate || '-'}</td>
                         <td className="text-right space-x-1">
-                          {!isSelf ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleToggleRole(u)}
-                                className="btn btn-ghost btn-xs text-[#673DE6] hover:bg-[#F4F5FF]"
-                              >
-                                {isAdmin ? 'Make User' : 'Make Admin'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveUser(u)}
-                                className="btn btn-ghost btn-xs text-red-600 hover:bg-red-50"
-                              >
-                                Remove
-                              </button>
-                            </>
-                          ) : (
-                            <span className="text-xs text-[#6B7280] italic">You</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-            <h2 className="text-lg font-bold text-[#2F1C6A]">All Shop POS Invoices</h2>
-            <select
-              value={selectedCashier}
-              onChange={(e) => setSelectedCashier(e.target.value)}
-              className="select select-bordered select-sm bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg sm:w-44"
-            >
-              <option value="All">All Employees</option>
-              {employees.map((emp) => (
-                <option key={emp._id} value={emp._id}>
-                  {emp.name} (Employee)
-                </option>
-              ))}
-              {users.map((u) => (
-                <option key={u._id} value={u._id}>
-                  {u.name} ({u.role || 'user'})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="overflow-x-auto max-h-72">
-            <table className="table table-sm">
-              <thead className="text-[#2F1C6A] bg-[#F6F7FE]">
-                <tr>
-                  <th>Invoice</th>
-                  <th>Cashier</th>
-                  <th>Customer</th>
-                  <th className="text-right">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sales.filter((s) => selectedCashier === 'All' || s.cashierId === selectedCashier)
-                  .length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="text-center text-[#6B7280] py-6">
-                      No sales recorded for this selection.
-                    </td>
-                  </tr>
-                ) : (
-                  sales
-                    .filter((s) => selectedCashier === 'All' || s.cashierId === selectedCashier)
-                    .map((sale) => (
-                      <tr key={sale._id}>
-                        <td className="font-semibold text-[#2F1C6A]">{sale.invoiceNo}</td>
-                        <td className="text-xs">{sale.cashierName || '-'}</td>
-                        <td className="text-xs text-[#6B7280]">{sale.customerName}</td>
-                        <td className="text-right font-bold text-[#673DE6]">
-                          ৳{Number(sale.total ?? 0).toFixed(2)}
+                          <button
+                            type="button"
+                            onClick={() => handleStartEdit(med)}
+                            className="btn btn-ghost btn-xs text-[#673DE6] hover:bg-[#F4F5FF]"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteMedicine(med._id)}
+                            className="btn btn-ghost btn-xs text-red-600 hover:bg-red-50"
+                          >
+                            Delete
+                          </button>
                         </td>
                       </tr>
                     ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Shop Employees (No Login Needed) */}
+          <div
+            id="sec-employees"
+            className="bg-white/95 backdrop-blur-sm text-[#1D1E20] rounded-2xl border border-[#E5E7FB] p-5 shadow-sm"
+          >
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 className="text-lg font-bold text-[#2F1C6A]">
+                  Shop Employees ({employees.length})
+                </h2>
+                <p className="text-xs text-[#6B7280]">
+                  Add or edit employees by name &amp; photo (no login needed) to select on POS bills
+                </p>
+              </div>
+              <form onSubmit={handleAddEmployee} className="flex flex-wrap items-center gap-2">
+                <label
+                  title="Upload Employee Photo"
+                  className="inline-flex items-center gap-1.5 cursor-pointer bg-[#F4F5FF] hover:bg-[#E5E7FB] border border-[#E5E7FB] rounded-lg px-2 py-1 text-xs font-medium text-[#2F1C6A]"
+                >
+                  <AvatarCircle name={empName || 'E'} image={empImage} size="xs" />
+                  <span>Photo</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleEmpFileChange}
+                    className="hidden"
+                  />
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={empName}
+                  onChange={(e) => setEmpName(e.target.value)}
+                  placeholder="Employee Name"
+                  className="input input-bordered input-sm w-full sm:w-auto bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
+                />
+                <input
+                  type="text"
+                  value={empPhone}
+                  onChange={(e) => setEmpPhone(e.target.value)}
+                  placeholder="Phone (optional)"
+                  className="input input-bordered input-sm w-full sm:w-auto bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
+                />
+                <button
+                  type="submit"
+                  disabled={addingEmp}
+                  className="btn btn-sm bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-lg"
+                >
+                  {editingEmpId ? <FaEdit size={11} /> : <FaPlus size={11} />}
+                  {addingEmp ? 'Saving...' : editingEmpId ? 'Update' : 'Add Employee'}
+                </button>
+                {editingEmpId && (
+                  <button
+                    type="button"
+                    onClick={handleCancelEditEmp}
+                    className="btn btn-sm btn-ghost text-[#6B7280]"
+                  >
+                    Cancel
+                  </button>
                 )}
-              </tbody>
-            </table>
+              </form>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="table table-sm">
+                <thead className="text-[#2F1C6A] bg-[#F6F7FE]">
+                  <tr>
+                    <th>Employee Name</th>
+                    <th>Phone</th>
+                    <th className="text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {employees.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="text-center text-[#6B7280] py-5">
+                        No shop employees added yet. Add your 3 employees above.
+                      </td>
+                    </tr>
+                  ) : (
+                    employees.map((emp) => (
+                      <tr key={emp._id}>
+                        <td>
+                          <div className="flex items-center gap-2.5">
+                            <AvatarCircle name={emp.name} image={emp.image} size="sm" />
+                            <span className="font-semibold text-[#1D1E20]">{emp.name}</span>
+                          </div>
+                        </td>
+                        <td className="text-xs text-[#6B7280]">{emp.phone || '-'}</td>
+                        <td className="text-right space-x-1">
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditEmp(emp)}
+                            className="btn btn-ghost btn-xs text-[#673DE6] hover:bg-[#F4F5FF]"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveShopEmployee(emp)}
+                            className="btn btn-ghost btn-xs text-red-600 hover:bg-red-50"
+                          >
+                            Remove
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Users & Role Management & All Shop Invoices */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div
+              id="sec-users"
+              className="bg-white/95 backdrop-blur-sm text-[#1D1E20] rounded-2xl border border-[#E5E7FB] p-5 shadow-sm"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-lg font-bold text-[#2F1C6A]">
+                  User &amp; Role Management ({users.length})
+                </h2>
+              </div>
+              <div className="overflow-x-auto max-h-72">
+                <table className="table table-sm">
+                  <thead className="text-[#2F1C6A] bg-[#F6F7FE]">
+                    <tr>
+                      <th>User</th>
+                      <th>Role</th>
+                      <th className="text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {users.length === 0 ? (
+                      <tr>
+                        <td colSpan={3} className="text-center text-[#6B7280] py-6">
+                          No users found.
+                        </td>
+                      </tr>
+                    ) : (
+                      users.map((u) => {
+                        const isSelf = u._id === user.id;
+                        const isAdmin = u.role === 'admin';
+                        return (
+                          <tr key={u._id}>
+                            <td>
+                              <div className="flex items-center gap-2.5">
+                                <AvatarCircle name={u.name} image={u.image} size="sm" />
+                                <div>
+                                  <div className="font-semibold text-[#1D1E20]">{u.name}</div>
+                                  <div className="text-xs text-[#6B7280]">{u.email}</div>
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              <span
+                                className={`badge badge-sm border-none font-semibold uppercase ${
+                                  isAdmin
+                                    ? 'bg-[#673DE6] text-white'
+                                    : 'bg-[#F4F5FF] text-[#2F1C6A]'
+                                }`}
+                              >
+                                {u.role || 'user'}
+                              </span>
+                            </td>
+                            <td className="text-right space-x-1">
+                              {!isSelf ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleRole(u)}
+                                    className="btn btn-ghost btn-xs text-[#673DE6] hover:bg-[#F4F5FF]"
+                                  >
+                                    {isAdmin ? 'Make User' : 'Make Admin'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveUser(u)}
+                                    className="btn btn-ghost btn-xs text-red-600 hover:bg-red-50"
+                                  >
+                                    Remove
+                                  </button>
+                                </>
+                              ) : (
+                                <span className="text-xs text-[#6B7280] italic">You</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div
+              id="sec-invoices"
+              className="bg-white/95 backdrop-blur-sm text-[#1D1E20] rounded-2xl border border-[#E5E7FB] p-5 shadow-sm"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                <h2 className="text-lg font-bold text-[#2F1C6A]">All Shop POS Invoices</h2>
+                <select
+                  value={selectedCashier}
+                  onChange={(e) => setSelectedCashier(e.target.value)}
+                  className="select select-bordered select-sm bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg sm:w-44"
+                >
+                  <option value="All">All Employees</option>
+                  {employees.map((emp) => (
+                    <option key={emp._id} value={emp._id}>
+                      {emp.name} (Employee)
+                    </option>
+                  ))}
+                  {users.map((u) => (
+                    <option key={u._id} value={u._id}>
+                      {u.name} ({u.role || 'user'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="overflow-x-auto max-h-72">
+                <table className="table table-sm">
+                  <thead className="text-[#2F1C6A] bg-[#F6F7FE]">
+                    <tr>
+                      <th>Invoice</th>
+                      <th>Cashier</th>
+                      <th>Customer</th>
+                      <th className="text-right">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sales.filter((s) => selectedCashier === 'All' || s.cashierId === selectedCashier)
+                      .length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="text-center text-[#6B7280] py-6">
+                          No sales recorded for this selection.
+                        </td>
+                      </tr>
+                    ) : (
+                      sales
+                        .filter((s) => selectedCashier === 'All' || s.cashierId === selectedCashier)
+                        .map((sale) => (
+                          <tr key={sale._id}>
+                            <td className="font-semibold text-[#2F1C6A]">{sale.invoiceNo}</td>
+                            <td className="text-xs">{sale.cashierName || '-'}</td>
+                            <td className="text-xs text-[#6B7280]">{sale.customerName}</td>
+                            <td className="text-right font-bold text-[#673DE6]">
+                              ৳{Number(sale.total ?? 0).toFixed(2)}
+                            </td>
+                          </tr>
+                        ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </div>
       </div>

@@ -79,6 +79,85 @@ export const addMedicine = async (data) => {
 };
 
 /**
+ * Admin only: bulk-imports medicines from the external API into MongoDB PRODUCT collection.
+ */
+export const bulkImportMedicines = async (items = [], defaultStock = 50) => {
+  try {
+    const auth = await requireAdmin();
+    if (!auth.ok) return auth;
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return { ok: false, message: 'No medicines selected to import.' };
+    }
+
+    const productCollection = dbConnect(collection.PRODUCT);
+    const stockNum = Math.max(0, Number(defaultStock) || 50);
+
+    const existingDocs = await productCollection
+      .find({}, { projection: { name: 1, mg: 1, companyName: 1 } })
+      .toArray();
+    const existingKeys = new Set(
+      existingDocs.map(
+        (d) =>
+          `${(d.name || '').trim().toLowerCase()}|${(d.mg || '').trim().toLowerCase()}|${(
+            d.companyName || ''
+          )
+            .trim()
+            .toLowerCase()}`
+      )
+    );
+
+    const docsToInsert = [];
+    for (const item of items) {
+      const cleanName = item.name?.trim();
+      if (!cleanName) continue;
+      const key = `${cleanName.toLowerCase()}|${(item.mg || '').trim().toLowerCase()}|${(
+        item.companyName || ''
+      )
+        .trim()
+        .toLowerCase()}`;
+      if (existingKeys.has(key)) continue;
+      existingKeys.add(key);
+
+      docsToInsert.push({
+        name: cleanName,
+        companyName: item.companyName?.trim() || '',
+        genericName: item.genericName?.trim() || '',
+        category: item.category?.trim() || 'Tablet',
+        mg: item.mg?.trim() || '',
+        unit: item.unit?.trim() || 'Pcs',
+        price: Math.max(0, Number(item.price) || 0),
+        stock: stockNum,
+        expiryDate: item.expiryDate || '',
+        addedBy: auth.session.user.id,
+        createdAt: new Date(),
+      });
+    }
+
+    if (docsToInsert.length === 0) {
+      return { ok: false, message: 'All selected medicines already exist in MongoDB.', inserted: [] };
+    }
+
+    const res = await productCollection.insertMany(docsToInsert);
+    revalidateAll();
+
+    const inserted = docsToInsert.map((doc, idx) => ({
+      ...doc,
+      _id: res.insertedIds[idx],
+    }));
+
+    return {
+      ok: true,
+      message: `${inserted.length} medicine(s) saved to MongoDB!`,
+      inserted: JSON.parse(JSON.stringify(inserted)),
+    };
+  } catch (error) {
+    console.error('Error bulk importing medicines:', error);
+    return { ok: false, message: 'Failed to import medicines to MongoDB.' };
+  }
+};
+
+/**
  * Admin only: updates an existing medicine's details and stock.
  */
 export const updateMedicine = async (id, data) => {

@@ -112,6 +112,7 @@ const AdminDashboardClient = ({
   const [search, setSearch] = useState('');
   const [selectedCompany, setSelectedCompany] = useState('All');
   const [selectedCashier, setSelectedCashier] = useState('All');
+  const [expiryTab, setExpiryTab] = useState('all');
   const [customCompanies, setCustomCompanies] = useState([]);
   const [addingCompany, setAddingCompany] = useState(false);
   const [newCompany, setNewCompany] = useState('');
@@ -198,6 +199,36 @@ const AdminDashboardClient = ({
       );
     });
   }, [medicines, search, selectedCompany]);
+
+  const { expiredMedicines, expiringSoonMedicines } = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const soonLimit = new Date(today);
+    soonLimit.setDate(today.getDate() + 30);
+
+    const expired = [];
+    const soon = [];
+
+    medicines.forEach((m) => {
+      if (!m.expiryDate) return;
+      const exp = new Date(m.expiryDate);
+      if (Number.isNaN(exp.getTime())) return;
+      exp.setHours(0, 0, 0, 0);
+      if (exp < today) {
+        expired.push({ ...m, expiryStatus: 'expired' });
+      } else if (exp <= soonLimit) {
+        soon.push({ ...m, expiryStatus: 'soon' });
+      }
+    });
+
+    return { expiredMedicines: expired, expiringSoonMedicines: soon };
+  }, [medicines]);
+
+  const expiryAlerts = useMemo(() => {
+    if (expiryTab === 'expired') return expiredMedicines;
+    if (expiryTab === 'soon') return expiringSoonMedicines;
+    return [...expiredMedicines, ...expiringSoonMedicines];
+  }, [expiryTab, expiredMedicines, expiringSoonMedicines]);
 
   const jumpTo = (id, navKey) => {
     setActiveNav(navKey);
@@ -552,13 +583,17 @@ const AdminDashboardClient = ({
     { key: 'api-import', label: 'Medicine API Import', target: 'sec-api-import', icon: FaCloudDownloadAlt },
     { key: 'add-medicine', label: 'Add Medicine', target: 'sec-add-medicine', icon: FaBoxOpen },
     { key: 'stocks', label: 'Product Stocks', target: 'sec-stocks', icon: FaCapsules },
+    { key: 'expired', label: 'Expired & Expiring', target: 'sec-expired', icon: FaClock },
     { key: 'employees', label: 'Shop Employees', target: 'sec-employees', icon: FaUserTie },
     { key: 'invoices', label: 'Sold Invoices', target: 'sec-invoices', icon: FaReceipt },
     { key: 'users', label: 'User Management', target: 'sec-users', icon: FaUserShield },
   ];
 
   return (
-    <div className="min-h-[calc(100vh-64px)] bg-[#0E0C1D] text-white flex relative">
+    <div className="min-h-[calc(100vh-64px)] admin-dark-bg text-white flex relative overflow-hidden">
+      {/* Ambient Pulsing Glow Orbs */}
+      <div className="pointer-events-none fixed -top-24 left-1/4 w-96 h-96 rounded-full bg-[#673DE6]/20 blur-3xl admin-pulse-orb" />
+      <div className="pointer-events-none fixed bottom-0 right-1/4 w-96 h-96 rounded-full bg-[#0D9488]/15 blur-3xl admin-pulse-orb" />
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
         <div
@@ -746,7 +781,7 @@ const AdminDashboardClient = ({
               return (
                 <div
                   key={card.label}
-                  className={`rounded-2xl bg-gradient-to-br ${card.gradient} p-4 border border-white/10 shadow-md flex items-center justify-between`}
+                  className={`rounded-2xl bg-gradient-to-br ${card.gradient} p-4 border border-white/15 shadow-lg hover:-translate-y-0.5 hover:shadow-xl transition-all flex items-center justify-between`}
                 >
                   <div>
                     <p className="text-[11px] font-semibold tracking-wider text-white/80 uppercase">
@@ -768,18 +803,18 @@ const AdminDashboardClient = ({
           {/* External Medicine API Search & Import */}
           <div
             id="sec-api-import"
-            className="bg-white/95 backdrop-blur-sm text-[#1D1E20] rounded-2xl border border-[#E5E7FB] p-6 shadow-sm"
+            className="bg-gradient-to-br from-[#191538]/95 to-[#120F28]/95 backdrop-blur-md text-white rounded-2xl border border-white/10 p-6 shadow-xl"
           >
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
               <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-xl bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center">
+                <span className="w-9 h-9 rounded-xl bg-[#673DE6]/30 border border-[#8C85FF]/30 text-[#C4BFFF] flex items-center justify-center">
                   <FaCloudDownloadAlt size={17} />
                 </span>
                 <div>
-                  <h2 className="text-lg font-bold text-[#2F1C6A]">
+                  <h2 className="text-lg font-bold text-white">
                     BD Medicine API Search &amp; Import
                   </h2>
-                  <p className="text-xs text-[#6B7280]">
+                  <p className="text-xs text-white/60">
                     Search medicines from your connected API and import directly into your stock
                     form
                   </p>
@@ -792,7 +827,7 @@ const AdminDashboardClient = ({
                   value={apiQuery}
                   onChange={(e) => setApiQuery(e.target.value)}
                   placeholder="Search API (e.g. Napa, Seclo)..."
-                  className="input input-bordered input-sm bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg w-full md:w-64"
+                  className="input input-bordered input-sm bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-lg w-full md:w-64"
                 />
                 <button
                   type="submit"
@@ -805,7 +840,7 @@ const AdminDashboardClient = ({
             </div>
 
             {apiError && (
-              <div className="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 px-4 py-2 text-xs mb-3">
+              <div className="rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-200 px-4 py-2 text-xs mb-3">
                 {apiError}
               </div>
             )}
@@ -813,7 +848,7 @@ const AdminDashboardClient = ({
             {apiResults.length > 0 && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-[#2F1C6A]">
+                  <p className="text-xs font-semibold text-[#C4BFFF]">
                     Found {apiResults.length} medicine(s) from API
                   </p>
                   <button
@@ -827,7 +862,7 @@ const AdminDashboardClient = ({
                 </div>
                 <div className="overflow-x-auto max-h-64">
                   <table className="table table-sm">
-                    <thead className="bg-[#F6F7FE] text-[#2F1C6A]">
+                    <thead className="bg-[#1F1A40] text-[#C4BFFF]">
                       <tr>
                         <th>Medicine</th>
                         <th>Company</th>
@@ -839,14 +874,14 @@ const AdminDashboardClient = ({
                     </thead>
                     <tbody>
                       {apiResults.map((item, idx) => (
-                        <tr key={`${item.name}-${idx}`} className="hover:bg-[#F6F7FE]/60">
-                          <td className="font-semibold text-[#2F1C6A]">{item.name}</td>
-                          <td className="text-xs">{item.companyName || '-'}</td>
-                          <td className="text-xs text-[#6B7280]">{item.genericName || '-'}</td>
-                          <td className="text-xs">
+                        <tr key={`${item.name}-${idx}`} className="hover:bg-white/5 border-white/10">
+                          <td className="font-semibold text-white">{item.name}</td>
+                          <td className="text-xs text-white/75">{item.companyName || '-'}</td>
+                          <td className="text-xs text-white/60">{item.genericName || '-'}</td>
+                          <td className="text-xs text-white/80">
                             {item.category} {item.mg ? `• ${item.mg}` : ''}
                           </td>
-                          <td className="font-semibold">৳{item.price}</td>
+                          <td className="font-semibold text-amber-300">৳{item.price}</td>
                           <td className="text-right space-x-1 whitespace-nowrap">
                             <button
                               type="button"
@@ -858,7 +893,7 @@ const AdminDashboardClient = ({
                             <button
                               type="button"
                               onClick={() => handleImportFromApi(item)}
-                              className="btn btn-xs bg-[#F4F5FF] hover:bg-[#E5E7FB] text-[#2F1C6A] border-none rounded-lg"
+                              className="btn btn-xs bg-white/10 hover:bg-white/20 text-white border-none rounded-lg"
                             >
                               Edit in Form
                             </button>
@@ -875,20 +910,20 @@ const AdminDashboardClient = ({
           {/* Add / Edit Medicine Form */}
           <div
             id="sec-add-medicine"
-            className="bg-white/95 backdrop-blur-sm text-[#1D1E20] rounded-2xl border border-[#E5E7FB] p-6 shadow-sm"
+            className="bg-gradient-to-br from-[#191538]/95 to-[#120F28]/95 backdrop-blur-md text-white rounded-2xl border border-white/10 p-6 shadow-xl"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div className="flex items-center gap-2">
-                <span className="w-8 h-8 rounded-lg bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center">
+                <span className="w-8 h-8 rounded-lg bg-[#673DE6]/30 border border-[#8C85FF]/30 text-[#C4BFFF] flex items-center justify-center">
                   {editingId ? <FaEdit size={15} /> : <FaBoxOpen size={15} />}
                 </span>
-                <h2 className="text-lg font-bold text-[#2F1C6A]">
+                <h2 className="text-lg font-bold text-white">
                   {editingId ? 'Edit Medicine Product' : 'Add New Medicine Product'}
                 </h2>
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 {!editingId && (
-                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#2F1C6A] cursor-pointer select-none">
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-white/80 cursor-pointer select-none">
                     <input
                       type="checkbox"
                       checked={keepCompany}
@@ -902,7 +937,7 @@ const AdminDashboardClient = ({
                   <button
                     type="button"
                     onClick={handleCancelEdit}
-                    className="btn btn-sm btn-ghost text-[#6B7280]"
+                    className="btn btn-sm btn-ghost text-white/70"
                   >
                     Cancel Edit
                   </button>
@@ -911,7 +946,7 @@ const AdminDashboardClient = ({
             </div>
 
             {statusMsg && (
-              <div className="rounded-xl bg-[#F4F5FF] border border-[#E5E7FB] text-[#2F1C6A] px-4 py-2.5 text-sm mb-4">
+              <div className="rounded-xl bg-[#673DE6]/20 border border-[#8C85FF]/30 text-[#C4BFFF] px-4 py-2.5 text-sm mb-4">
                 {statusMsg}
               </div>
             )}
@@ -927,7 +962,7 @@ const AdminDashboardClient = ({
                 value={form.name}
                 onChange={handleChange}
                 placeholder="Medicine Name (e.g. Napa)"
-                className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+                className="input input-bordered bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-xl"
               />
               {addingCompany ? (
                 <div className="flex gap-1.5">
@@ -936,7 +971,7 @@ const AdminDashboardClient = ({
                     value={newCompany}
                     onChange={(e) => setNewCompany(e.target.value)}
                     placeholder="New Company (e.g. Acme)"
-                    className="input input-bordered w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+                    className="input input-bordered w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-xl"
                   />
                   <button
                     type="button"
@@ -951,7 +986,7 @@ const AdminDashboardClient = ({
                       setAddingCompany(false);
                       setNewCompany('');
                     }}
-                    className="btn btn-ghost rounded-xl px-2 text-[#6B7280]"
+                    className="btn btn-ghost rounded-xl px-2 text-white/70"
                   >
                     ✕
                   </button>
@@ -962,7 +997,7 @@ const AdminDashboardClient = ({
                     name="companyName"
                     value={form.companyName}
                     onChange={handleChange}
-                    className="select select-bordered w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+                    className="select select-bordered w-full bg-[#0E0C1D] border-white/15 text-white focus:border-[#8C85FF] focus:outline-none rounded-xl"
                   >
                     <option value="">Select Company</option>
                     {companySuggestions.map((c) => (
@@ -975,7 +1010,7 @@ const AdminDashboardClient = ({
                     type="button"
                     onClick={() => setAddingCompany(true)}
                     title="Create New Company"
-                    className="btn bg-[#F4F5FF] hover:bg-[#673DE6] text-[#673DE6] hover:text-white border border-[#E5E7FB] rounded-xl px-3 shrink-0 font-semibold"
+                    className="btn bg-[#673DE6]/30 hover:bg-[#673DE6] text-[#C4BFFF] hover:text-white border border-[#8C85FF]/30 rounded-xl px-3 shrink-0 font-semibold"
                   >
                     + New
                   </button>
@@ -987,7 +1022,7 @@ const AdminDashboardClient = ({
                 value={form.genericName}
                 onChange={handleChange}
                 placeholder="Generic (e.g. Paracetamol)"
-                className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+                className="input input-bordered bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-xl"
               />
               {addingCategory ? (
                 <div className="flex gap-1.5">
@@ -996,7 +1031,7 @@ const AdminDashboardClient = ({
                     value={newCategory}
                     onChange={(e) => setNewCategory(e.target.value)}
                     placeholder="New Category (e.g. Cream)"
-                    className="input input-bordered w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+                    className="input input-bordered w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-xl"
                   />
                   <button
                     type="button"
@@ -1011,7 +1046,7 @@ const AdminDashboardClient = ({
                       setAddingCategory(false);
                       setNewCategory('');
                     }}
-                    className="btn btn-ghost rounded-xl px-2 text-[#6B7280]"
+                    className="btn btn-ghost rounded-xl px-2 text-white/70"
                   >
                     ✕
                   </button>
@@ -1022,7 +1057,7 @@ const AdminDashboardClient = ({
                     name="category"
                     value={form.category}
                     onChange={handleChange}
-                    className="select select-bordered w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+                    className="select select-bordered w-full bg-[#0E0C1D] border-white/15 text-white focus:border-[#8C85FF] focus:outline-none rounded-xl"
                   >
                     {categoryOptions.map((cat) => (
                       <option key={cat} value={cat}>
@@ -1034,7 +1069,7 @@ const AdminDashboardClient = ({
                     type="button"
                     onClick={() => setAddingCategory(true)}
                     title="Create New Category"
-                    className="btn bg-[#F4F5FF] hover:bg-[#673DE6] text-[#673DE6] hover:text-white border border-[#E5E7FB] rounded-xl px-3 shrink-0 font-semibold"
+                    className="btn bg-[#673DE6]/30 hover:bg-[#673DE6] text-[#C4BFFF] hover:text-white border border-[#8C85FF]/30 rounded-xl px-3 shrink-0 font-semibold"
                   >
                     + New
                   </button>
@@ -1046,7 +1081,7 @@ const AdminDashboardClient = ({
                 value={form.mg}
                 onChange={handleChange}
                 placeholder="MG / Strength (e.g. 500mg)"
-                className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+                className="input input-bordered bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-xl"
               />
               <input
                 type="number"
@@ -1057,7 +1092,7 @@ const AdminDashboardClient = ({
                 value={form.price}
                 onChange={handleChange}
                 placeholder="Price (৳)"
-                className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+                className="input input-bordered bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-xl"
               />
               <input
                 type="number"
@@ -1067,7 +1102,7 @@ const AdminDashboardClient = ({
                 value={form.stock}
                 onChange={handleChange}
                 placeholder="Stock Quantity"
-                className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+                className="input input-bordered bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-xl"
               />
               <input
                 type="text"
@@ -1075,19 +1110,19 @@ const AdminDashboardClient = ({
                 value={form.unit}
                 onChange={handleChange}
                 placeholder="Unit (Pcs, Box, Strip)"
-                className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+                className="input input-bordered bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-xl"
               />
               <input
                 type="date"
                 name="expiryDate"
                 value={form.expiryDate}
                 onChange={handleChange}
-                className="input input-bordered bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-xl"
+                className="input input-bordered bg-[#0E0C1D] border-white/15 text-white focus:border-[#8C85FF] focus:outline-none rounded-xl"
               />
               <button
                 type="submit"
                 disabled={saving}
-                className="btn bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-xl font-semibold"
+                className="btn bg-gradient-to-r from-[#673DE6] to-[#8C85FF] hover:from-[#5025D1] hover:to-[#673DE6] text-white border-none rounded-xl font-semibold shadow-md"
               >
                 {editingId ? <FaEdit size={13} /> : <FaPlus size={13} />}
                 {saving ? 'Saving...' : editingId ? 'Update Medicine' : 'Add Medicine'}
@@ -1098,17 +1133,17 @@ const AdminDashboardClient = ({
           {/* Stock Management Table */}
           <div
             id="sec-stocks"
-            className="bg-white/95 backdrop-blur-sm text-[#1D1E20] rounded-2xl border border-[#E5E7FB] p-5 shadow-sm"
+            className="bg-gradient-to-br from-[#191538]/95 to-[#120F28]/95 backdrop-blur-md text-white rounded-2xl border border-white/10 p-5 shadow-xl"
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-              <h2 className="text-lg font-bold text-[#2F1C6A]">
-                Stock &amp; Medicine Management ({filteredMedicines.length})
+              <h2 className="text-lg font-bold text-white">
+                Stock &amp; Medicine Management ({filteredMedicines.length.toLocaleString()})
               </h2>
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <select
                   value={selectedCompany}
                   onChange={(e) => setSelectedCompany(e.target.value)}
-                  className="select select-bordered select-sm bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg sm:w-44"
+                  className="select select-bordered select-sm bg-[#0E0C1D] border-white/15 text-white focus:border-[#8C85FF] focus:outline-none rounded-lg sm:w-44"
                 >
                   <option value="All">All Companies</option>
                   {existingCompanies.map((c) => (
@@ -1122,14 +1157,14 @@ const AdminDashboardClient = ({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search name, category, mg..."
-                  className="input input-bordered input-sm w-full sm:w-64 bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
+                  className="input input-bordered input-sm w-full sm:w-64 bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-lg"
                 />
               </div>
             </div>
 
             <div className="overflow-x-auto max-h-[420px]">
               <table className="table table-sm">
-                <thead className="text-[#2F1C6A] bg-[#F6F7FE]">
+                <thead className="text-[#C4BFFF] bg-[#1F1A40]">
                   <tr>
                     <th>Medicine</th>
                     <th>Company</th>
@@ -1143,41 +1178,41 @@ const AdminDashboardClient = ({
                 <tbody>
                   {filteredMedicines.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="text-center text-[#6B7280] py-8">
+                      <td colSpan={7} className="text-center text-white/50 py-8">
                         No medicines found.
                       </td>
                     </tr>
                   ) : (
-                    filteredMedicines.map((med) => (
-                      <tr key={med._id} className="hover:bg-[#F6F7FE]/60">
+                    filteredMedicines.slice(0, 100).map((med) => (
+                      <tr key={med._id} className="hover:bg-white/5 border-white/10">
                         <td>
-                          <div className="font-semibold text-[#1D1E20]">
+                          <div className="font-semibold text-white">
                             {med.name || med.title}
                           </div>
-                          <div className="text-xs text-[#6B7280]">{med.genericName || '-'}</div>
+                          <div className="text-xs text-white/60">{med.genericName || '-'}</div>
                         </td>
-                        <td className="text-sm">{med.companyName || '-'}</td>
+                        <td className="text-sm text-white/80">{med.companyName || '-'}</td>
                         <td>
-                          <span className="badge badge-sm bg-[#F4F5FF] text-[#673DE6] border-none mr-1">
+                          <span className="badge badge-sm bg-[#673DE6]/35 text-[#C4BFFF] border-none mr-1">
                             {med.category || 'Tablet'}
                           </span>
-                          {med.mg && <span className="text-xs text-[#6B7280]">{med.mg}</span>}
+                          {med.mg && <span className="text-xs text-white/60">{med.mg}</span>}
                         </td>
-                        <td className="font-semibold text-[#2F1C6A]">৳{Number(med.price ?? 0)}</td>
+                        <td className="font-semibold text-amber-300">৳{Number(med.price ?? 0)}</td>
                         <td>
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => handleStockStep(med, -1)}
-                              className="btn btn-xs bg-white border-[#E5E7FB] hover:border-[#673DE6]"
+                              className="btn btn-xs bg-white/10 text-white border-white/15 hover:bg-white/20"
                             >
                               -
                             </button>
                             <span
                               className={`badge badge-sm font-semibold min-w-[3rem] justify-center border-none ${
                                 Number(med.stock ?? 0) <= 10
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-emerald-100 text-emerald-800'
+                                  ? 'bg-amber-500/20 text-amber-300'
+                                  : 'bg-emerald-500/20 text-emerald-300'
                               }`}
                             >
                               {med.stock ?? 0}
@@ -1186,25 +1221,175 @@ const AdminDashboardClient = ({
                               type="button"
                               onClick={() => handleStockStep(med, 10)}
                               title="Add 10 to stock"
-                              className="btn btn-xs bg-white border-[#E5E7FB] hover:border-[#673DE6]"
+                              className="btn btn-xs bg-white/10 text-white border-white/15 hover:bg-white/20"
                             >
                               +10
                             </button>
                           </div>
                         </td>
-                        <td className="text-xs text-[#6B7280]">{med.expiryDate || '-'}</td>
+                        <td className="text-xs">
+                          {med.expiryDate ? (
+                            (() => {
+                              const today = new Date();
+                              today.setHours(0, 0, 0, 0);
+                              const exp = new Date(med.expiryDate);
+                              const soon = new Date(today);
+                              soon.setDate(today.getDate() + 30);
+                              if (exp < today) {
+                                return (
+                                  <span className="badge badge-xs bg-red-500/25 text-red-300 border-none font-semibold">
+                                    Expired ({med.expiryDate})
+                                  </span>
+                                );
+                              }
+                              if (exp <= soon) {
+                                return (
+                                  <span className="badge badge-xs bg-amber-500/25 text-amber-300 border-none font-semibold">
+                                    Soon ({med.expiryDate})
+                                  </span>
+                                );
+                              }
+                              return <span className="text-white/70">{med.expiryDate}</span>;
+                            })()
+                          ) : (
+                            <span className="text-white/40">-</span>
+                          )}
+                        </td>
                         <td className="text-right space-x-1">
                           <button
                             type="button"
                             onClick={() => handleStartEdit(med)}
-                            className="btn btn-ghost btn-xs text-[#673DE6] hover:bg-[#F4F5FF]"
+                            className="btn btn-ghost btn-xs text-[#C4BFFF] hover:bg-white/10"
                           >
                             Edit
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteMedicine(med._id)}
-                            className="btn btn-ghost btn-xs text-red-600 hover:bg-red-50"
+                            className="btn btn-ghost btn-xs text-red-400 hover:bg-red-500/15"
+                          >
+                            Delete
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Dedicated Expired & Expiring Medicines Section */}
+          <div
+            id="sec-expired"
+            className="bg-gradient-to-br from-[#2B1226]/95 via-[#191538]/95 to-[#120F28]/95 backdrop-blur-md text-white rounded-2xl border border-red-400/25 p-5 shadow-xl"
+          >
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-red-500/20 border border-red-400/30 text-red-300 flex items-center justify-center">
+                  <FaClock size={16} />
+                </span>
+                <div>
+                  <h2 className="text-lg font-bold text-white">
+                    Expired &amp; Expiring Medicines ({expiredMedicines.length + expiringSoonMedicines.length})
+                  </h2>
+                  <p className="text-xs text-white/60">
+                    Automatically separated by Expiry Date — Expired ({expiredMedicines.length}) • Expiring in 30 days ({expiringSoonMedicines.length})
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setExpiryTab('all')}
+                  className={`btn btn-xs rounded-lg border-none ${
+                    expiryTab === 'all'
+                      ? 'bg-[#673DE6] text-white'
+                      : 'bg-white/10 text-white/80'
+                  }`}
+                >
+                  All ({expiredMedicines.length + expiringSoonMedicines.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExpiryTab('expired')}
+                  className={`btn btn-xs rounded-lg border-none ${
+                    expiryTab === 'expired'
+                      ? 'bg-red-600 text-white'
+                      : 'bg-red-500/20 text-red-300'
+                  }`}
+                >
+                  Expired ({expiredMedicines.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExpiryTab('soon')}
+                  className={`btn btn-xs rounded-lg border-none ${
+                    expiryTab === 'soon'
+                      ? 'bg-amber-500 text-[#131129]'
+                      : 'bg-amber-500/20 text-amber-300'
+                  }`}
+                >
+                  Expiring Soon ({expiringSoonMedicines.length})
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto max-h-72">
+              <table className="table table-sm">
+                <thead className="text-[#C4BFFF] bg-[#1F1A40]">
+                  <tr>
+                    <th>Medicine</th>
+                    <th>Company</th>
+                    <th>Stock</th>
+                    <th>Expiry Date</th>
+                    <th>Status</th>
+                    <th className="text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {expiryAlerts.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="text-center text-white/50 py-6">
+                        No expired or expiring medicines right now.
+                      </td>
+                    </tr>
+                  ) : (
+                    expiryAlerts.map((med) => (
+                      <tr key={`exp-${med._id}`} className="hover:bg-white/5 border-white/10">
+                        <td>
+                          <div className="font-semibold text-white">
+                            {med.name || med.title} {med.mg ? `(${med.mg})` : ''}
+                          </div>
+                          <div className="text-xs text-white/60">{med.genericName || '-'}</div>
+                        </td>
+                        <td className="text-xs text-white/80">{med.companyName || '-'}</td>
+                        <td className="font-semibold text-white">{med.stock ?? 0}</td>
+                        <td className="text-xs font-semibold text-amber-300">{med.expiryDate}</td>
+                        <td>
+                          <span
+                            className={`badge badge-sm border-none font-semibold ${
+                              med.expiryStatus === 'expired'
+                                ? 'bg-red-500/25 text-red-300'
+                                : 'bg-amber-500/25 text-amber-300'
+                            }`}
+                          >
+                            {med.expiryStatus === 'expired' ? 'Expired' : 'Expiring Soon'}
+                          </span>
+                        </td>
+                        <td className="text-right space-x-1">
+                          <button
+                            type="button"
+                            onClick={() => handleStartEdit(med)}
+                            className="btn btn-ghost btn-xs text-[#C4BFFF] hover:bg-white/10"
+                          >
+                            Edit Expiry
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteMedicine(med._id)}
+                            className="btn btn-ghost btn-xs text-red-400 hover:bg-red-500/15"
                           >
                             Delete
                           </button>
@@ -1220,21 +1405,21 @@ const AdminDashboardClient = ({
           {/* Shop Employees (No Login Needed) */}
           <div
             id="sec-employees"
-            className="bg-white/95 backdrop-blur-sm text-[#1D1E20] rounded-2xl border border-[#E5E7FB] p-5 shadow-sm"
+            className="bg-gradient-to-br from-[#191538]/95 to-[#120F28]/95 backdrop-blur-md text-white rounded-2xl border border-white/10 p-5 shadow-xl"
           >
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
               <div>
-                <h2 className="text-lg font-bold text-[#2F1C6A]">
+                <h2 className="text-lg font-bold text-white">
                   Shop Employees ({employees.length})
                 </h2>
-                <p className="text-xs text-[#6B7280]">
+                <p className="text-xs text-white/60">
                   Add or edit employees by name &amp; photo (no login needed) to select on POS bills
                 </p>
               </div>
               <form onSubmit={handleAddEmployee} className="flex flex-wrap items-center gap-2">
                 <label
                   title="Upload Employee Photo"
-                  className="inline-flex items-center gap-1.5 cursor-pointer bg-[#F4F5FF] hover:bg-[#E5E7FB] border border-[#E5E7FB] rounded-lg px-2 py-1 text-xs font-medium text-[#2F1C6A]"
+                  className="inline-flex items-center gap-1.5 cursor-pointer bg-white/10 hover:bg-white/20 border border-white/15 rounded-lg px-2 py-1 text-xs font-medium text-white"
                 >
                   <AvatarCircle name={empName || 'E'} image={empImage} size="xs" />
                   <span>Photo</span>
@@ -1251,14 +1436,14 @@ const AdminDashboardClient = ({
                   value={empName}
                   onChange={(e) => setEmpName(e.target.value)}
                   placeholder="Employee Name"
-                  className="input input-bordered input-sm w-full sm:w-auto bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
+                  className="input input-bordered input-sm w-full sm:w-auto bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-lg"
                 />
                 <input
                   type="text"
                   value={empPhone}
                   onChange={(e) => setEmpPhone(e.target.value)}
                   placeholder="Phone (optional)"
-                  className="input input-bordered input-sm w-full sm:w-auto bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
+                  className="input input-bordered input-sm w-full sm:w-auto bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-lg"
                 />
                 <button
                   type="submit"
@@ -1272,7 +1457,7 @@ const AdminDashboardClient = ({
                   <button
                     type="button"
                     onClick={handleCancelEditEmp}
-                    className="btn btn-sm btn-ghost text-[#6B7280]"
+                    className="btn btn-sm btn-ghost text-white/70"
                   >
                     Cancel
                   </button>
@@ -1282,7 +1467,7 @@ const AdminDashboardClient = ({
 
             <div className="overflow-x-auto">
               <table className="table table-sm">
-                <thead className="text-[#2F1C6A] bg-[#F6F7FE]">
+                <thead className="text-[#C4BFFF] bg-[#1F1A40]">
                   <tr>
                     <th>Employee Name</th>
                     <th>Phone</th>
@@ -1292,32 +1477,32 @@ const AdminDashboardClient = ({
                 <tbody>
                   {employees.length === 0 ? (
                     <tr>
-                      <td colSpan={3} className="text-center text-[#6B7280] py-5">
+                      <td colSpan={3} className="text-center text-white/50 py-5">
                         No shop employees added yet. Add your 3 employees above.
                       </td>
                     </tr>
                   ) : (
                     employees.map((emp) => (
-                      <tr key={emp._id}>
+                      <tr key={emp._id} className="hover:bg-white/5 border-white/10">
                         <td>
                           <div className="flex items-center gap-2.5">
                             <AvatarCircle name={emp.name} image={emp.image} size="sm" />
-                            <span className="font-semibold text-[#1D1E20]">{emp.name}</span>
+                            <span className="font-semibold text-white">{emp.name}</span>
                           </div>
                         </td>
-                        <td className="text-xs text-[#6B7280]">{emp.phone || '-'}</td>
+                        <td className="text-xs text-white/60">{emp.phone || '-'}</td>
                         <td className="text-right space-x-1">
                           <button
                             type="button"
                             onClick={() => handleStartEditEmp(emp)}
-                            className="btn btn-ghost btn-xs text-[#673DE6] hover:bg-[#F4F5FF]"
+                            className="btn btn-ghost btn-xs text-[#C4BFFF] hover:bg-white/10"
                           >
                             Edit
                           </button>
                           <button
                             type="button"
                             onClick={() => handleRemoveShopEmployee(emp)}
-                            className="btn btn-ghost btn-xs text-red-600 hover:bg-red-50"
+                            className="btn btn-ghost btn-xs text-red-400 hover:bg-red-500/15"
                           >
                             Remove
                           </button>
@@ -1334,16 +1519,16 @@ const AdminDashboardClient = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div
               id="sec-users"
-              className="bg-white/95 backdrop-blur-sm text-[#1D1E20] rounded-2xl border border-[#E5E7FB] p-5 shadow-sm"
+              className="bg-gradient-to-br from-[#191538]/95 to-[#120F28]/95 backdrop-blur-md text-white rounded-2xl border border-white/10 p-5 shadow-xl"
             >
               <div className="flex items-center justify-between mb-3">
-                <h2 className="text-lg font-bold text-[#2F1C6A]">
+                <h2 className="text-lg font-bold text-white">
                   User &amp; Role Management ({users.length})
                 </h2>
               </div>
               <div className="overflow-x-auto max-h-72">
                 <table className="table table-sm">
-                  <thead className="text-[#2F1C6A] bg-[#F6F7FE]">
+                  <thead className="text-[#C4BFFF] bg-[#1F1A40]">
                     <tr>
                       <th>User</th>
                       <th>Role</th>
@@ -1353,7 +1538,7 @@ const AdminDashboardClient = ({
                   <tbody>
                     {users.length === 0 ? (
                       <tr>
-                        <td colSpan={3} className="text-center text-[#6B7280] py-6">
+                        <td colSpan={3} className="text-center text-white/50 py-6">
                           No users found.
                         </td>
                       </tr>
@@ -1362,13 +1547,13 @@ const AdminDashboardClient = ({
                         const isSelf = u._id === user.id;
                         const isAdmin = u.role === 'admin';
                         return (
-                          <tr key={u._id}>
+                          <tr key={u._id} className="hover:bg-white/5 border-white/10">
                             <td>
                               <div className="flex items-center gap-2.5">
                                 <AvatarCircle name={u.name} image={u.image} size="sm" />
                                 <div>
-                                  <div className="font-semibold text-[#1D1E20]">{u.name}</div>
-                                  <div className="text-xs text-[#6B7280]">{u.email}</div>
+                                  <div className="font-semibold text-white">{u.name}</div>
+                                  <div className="text-xs text-white/60">{u.email}</div>
                                 </div>
                               </div>
                             </td>
@@ -1377,7 +1562,7 @@ const AdminDashboardClient = ({
                                 className={`badge badge-sm border-none font-semibold uppercase ${
                                   isAdmin
                                     ? 'bg-[#673DE6] text-white'
-                                    : 'bg-[#F4F5FF] text-[#2F1C6A]'
+                                    : 'bg-white/10 text-[#C4BFFF]'
                                 }`}
                               >
                                 {u.role || 'user'}
@@ -1389,20 +1574,20 @@ const AdminDashboardClient = ({
                                   <button
                                     type="button"
                                     onClick={() => handleToggleRole(u)}
-                                    className="btn btn-ghost btn-xs text-[#673DE6] hover:bg-[#F4F5FF]"
+                                    className="btn btn-ghost btn-xs text-[#C4BFFF] hover:bg-white/10"
                                   >
                                     {isAdmin ? 'Make User' : 'Make Admin'}
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => handleRemoveUser(u)}
-                                    className="btn btn-ghost btn-xs text-red-600 hover:bg-red-50"
+                                    className="btn btn-ghost btn-xs text-red-400 hover:bg-red-500/15"
                                   >
                                     Remove
                                   </button>
                                 </>
                               ) : (
-                                <span className="text-xs text-[#6B7280] italic">You</span>
+                                <span className="text-xs text-white/50 italic">You</span>
                               )}
                             </td>
                           </tr>
@@ -1416,14 +1601,14 @@ const AdminDashboardClient = ({
 
             <div
               id="sec-invoices"
-              className="bg-white/95 backdrop-blur-sm text-[#1D1E20] rounded-2xl border border-[#E5E7FB] p-5 shadow-sm"
+              className="bg-gradient-to-br from-[#191538]/95 to-[#120F28]/95 backdrop-blur-md text-white rounded-2xl border border-white/10 p-5 shadow-xl"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-                <h2 className="text-lg font-bold text-[#2F1C6A]">All Shop POS Invoices</h2>
+                <h2 className="text-lg font-bold text-white">All Shop POS Invoices</h2>
                 <select
                   value={selectedCashier}
                   onChange={(e) => setSelectedCashier(e.target.value)}
-                  className="select select-bordered select-sm bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg sm:w-44"
+                  className="select select-bordered select-sm bg-[#0E0C1D] border-white/15 text-white focus:border-[#8C85FF] focus:outline-none rounded-lg sm:w-44"
                 >
                   <option value="All">All Employees</option>
                   {employees.map((emp) => (
@@ -1440,7 +1625,7 @@ const AdminDashboardClient = ({
               </div>
               <div className="overflow-x-auto max-h-72">
                 <table className="table table-sm">
-                  <thead className="text-[#2F1C6A] bg-[#F6F7FE]">
+                  <thead className="text-[#C4BFFF] bg-[#1F1A40]">
                     <tr>
                       <th>Invoice</th>
                       <th>Cashier</th>
@@ -1452,7 +1637,7 @@ const AdminDashboardClient = ({
                     {sales.filter((s) => selectedCashier === 'All' || s.cashierId === selectedCashier)
                       .length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="text-center text-[#6B7280] py-6">
+                        <td colSpan={4} className="text-center text-white/50 py-6">
                           No sales recorded for this selection.
                         </td>
                       </tr>
@@ -1460,11 +1645,11 @@ const AdminDashboardClient = ({
                       sales
                         .filter((s) => selectedCashier === 'All' || s.cashierId === selectedCashier)
                         .map((sale) => (
-                          <tr key={sale._id}>
-                            <td className="font-semibold text-[#2F1C6A]">{sale.invoiceNo}</td>
-                            <td className="text-xs">{sale.cashierName || '-'}</td>
-                            <td className="text-xs text-[#6B7280]">{sale.customerName}</td>
-                            <td className="text-right font-bold text-[#673DE6]">
+                          <tr key={sale._id} className="hover:bg-white/5 border-white/10">
+                            <td className="font-semibold text-white">{sale.invoiceNo}</td>
+                            <td className="text-xs text-white/75">{sale.cashierName || '-'}</td>
+                            <td className="text-xs text-white/60">{sale.customerName}</td>
+                            <td className="text-right font-bold text-amber-300">
                               ৳{Number(sale.total ?? 0).toFixed(2)}
                             </td>
                           </tr>

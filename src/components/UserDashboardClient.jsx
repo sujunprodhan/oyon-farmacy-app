@@ -114,7 +114,7 @@ const UserDashboardClient = ({ user, initialMedicines = [], initialSales = [] })
                     </td>
                   </tr>
                 ) : (
-                  filteredMedicines.map((med) => (
+                  filteredMedicines.slice(0, 100).map((med) => (
                     <tr key={med._id}>
                       <td>
                         <div className="font-semibold text-[#1D1E20]">{med.name || med.title}</div>

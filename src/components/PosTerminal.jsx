@@ -257,12 +257,23 @@ const PosTerminal = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[540px] overflow-y-auto pr-1">
-              {filteredMedicines.map((med) => {
+              {filteredMedicines.slice(0, 60).map((med) => {
                 const stock = Number(med.stock ?? 0);
+                const isExpired = (() => {
+                  if (!med.expiryDate) return false;
+                  const today = new Date();
+                  today.setHours(0, 0, 0, 0);
+                  const exp = new Date(med.expiryDate);
+                  return !Number.isNaN(exp.getTime()) && exp < today;
+                })();
                 return (
                   <div
                     key={med._id}
-                    className="p-3.5 rounded-xl border border-[#E5E7FB] bg-white hover:border-[#8C85FF] transition-colors flex items-center justify-between gap-3"
+                    className={`p-3.5 rounded-xl border transition-colors flex items-center justify-between gap-3 ${
+                      isExpired
+                        ? 'border-red-200 bg-red-50/40'
+                        : 'border-[#E5E7FB] bg-white hover:border-[#8C85FF]'
+                    }`}
                   >
                     <div className="min-w-0">
                       <p className="font-semibold text-[#1D1E20] truncate">
@@ -273,7 +284,7 @@ const PosTerminal = ({
                           .filter(Boolean)
                           .join(' • ') || 'Medicine'}
                       </p>
-                      <div className="flex items-center gap-2 mt-1.5">
+                      <div className="flex flex-wrap items-center gap-2 mt-1.5">
                         <span className="font-bold text-[#673DE6]">৳{Number(med.price ?? 0)}</span>
                         <span
                           className={`badge badge-sm border-none font-medium ${
@@ -286,15 +297,20 @@ const PosTerminal = ({
                         >
                           Stock: {stock}
                         </span>
+                        {isExpired && (
+                          <span className="badge badge-sm bg-red-100 text-red-700 border-none font-semibold">
+                            Expired
+                          </span>
+                        )}
                       </div>
                     </div>
                     <button
                       type="button"
-                      disabled={stock <= 0}
+                      disabled={stock <= 0 || isExpired}
                       onClick={() => addToCart(med)}
                       className="btn btn-sm bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-lg shrink-0"
                     >
-                      + Add
+                      {isExpired ? 'Expired' : '+ Add'}
                     </button>
                   </div>
                 );

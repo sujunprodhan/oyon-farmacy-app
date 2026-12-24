@@ -69,7 +69,7 @@ const DashboardClient = ({ user, initialMedicines = [], initialSales = [] }) => 
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
-      {/* Hostinger-style Top Banner */}
+
       <div className="hostinger-gradient rounded-2xl p-6 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="text-xs font-semibold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">
@@ -88,7 +88,6 @@ const DashboardClient = ({ user, initialMedicines = [], initialSales = [] }) => 
         </Link>
       </div>
 
-      {/* Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl border border-[#E5E7FB] p-5 shadow-sm flex items-center justify-between">
           <div>
@@ -131,7 +130,6 @@ const DashboardClient = ({ user, initialMedicines = [], initialSales = [] }) => 
         </div>
       </div>
 
-      {/* Add Medicine Form */}
       <div className="bg-white rounded-2xl border border-[#E5E7FB] p-6 shadow-sm">
         <div className="flex items-center gap-2 mb-4">
           <span className="w-8 h-8 rounded-lg bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center">
@@ -223,7 +221,6 @@ const DashboardClient = ({ user, initialMedicines = [], initialSales = [] }) => 
         </form>
       </div>
 
-      {/* Inventory & Recent Sales */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white rounded-2xl border border-[#E5E7FB] p-5 shadow-sm">
           <h2 className="text-lg font-bold text-[#2F1C6A] mb-3">Medicine Inventory</h2>

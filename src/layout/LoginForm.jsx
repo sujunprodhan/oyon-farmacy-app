@@ -56,9 +56,9 @@ const LoginForm = () => {
       }}
       className="min-h-[calc(100vh-64px)] bg-cover bg-center flex flex-col items-center justify-center px-4 py-10"
     >
-      {/* Floating Dark Glass Card */}
+
       <div className="w-full max-w-md bg-[#17142B]/90 backdrop-blur-xl rounded-3xl shadow-2xl border border-white/15 overflow-hidden animate-card animate-glow">
-        {/* Top Violet Gradient Header */}
+
         <div className="hostinger-gradient px-6 pt-7 pb-10 text-center text-white">
           <p className="text-[11px] font-semibold uppercase tracking-widest text-white/80">
             Pharmacy Management &amp; POS
@@ -66,7 +66,6 @@ const LoginForm = () => {
           <h2 className="text-xl font-bold mt-1">Oyon Pharmacy</h2>
         </div>
 
-        {/* Floating Square Logo Badge */}
         <div className="flex justify-center -mt-7">
           <div className="w-14 h-14 rounded-2xl bg-[#17142B] shadow-lg border border-white/15 flex items-center justify-center">
             <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#673DE6] to-[#2F1C6A] text-white flex items-center justify-center">
@@ -95,7 +94,6 @@ const LoginForm = () => {
           </div>
         </div>
 
-        {/* Form Body */}
         <div className="px-7 pt-4 pb-7 text-white">
           <div className="text-center mb-5">
             <h1 className="text-xl font-bold text-white">Sign In to Your Shop</h1>

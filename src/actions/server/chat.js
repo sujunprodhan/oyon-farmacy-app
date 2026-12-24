@@ -5,9 +5,6 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
 import { collection, dbConnect } from '@/lib/dbConnect';
 
-/**
- * Saves or updates a customer's live chat profile in MongoDB.
- */
 export const saveChatCustomer = async ({
   sessionKey,
   name,
@@ -43,9 +40,6 @@ export const saveChatCustomer = async ({
   }
 };
 
-/**
- * Sends a live chat message (from customer or admin reply).
- */
 export const sendChatMessage = async ({
   sessionKey,
   senderName,
@@ -113,9 +107,6 @@ export const sendChatMessage = async ({
   }
 };
 
-/**
- * Customer: Fetches messages for their own sessionKey.
- */
 export const getMyChatMessages = async (sessionKey) => {
   try {
     if (!sessionKey || sessionKey.length < 6) return [];
@@ -131,9 +122,6 @@ export const getMyChatMessages = async (sessionKey) => {
   }
 };
 
-/**
- * Admin only: Fetches grouped chat threads + saved customer profiles for the dashboard.
- */
 export const getAllChatThreads = async () => {
   try {
     const session = await getServerSession(authOptions);

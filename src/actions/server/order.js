@@ -18,10 +18,6 @@ const ALLOWED_ORDER_STATUSES = [
 const DELIVERY_FEE = 60;
 const FREE_DELIVERY_THRESHOLD = 1000;
 
-/**
- * Public (Customer): Creates a secure Home Delivery medicine order.
- * Prices, stock, and totals are calculated strictly on the server from MongoDB.
- */
 export const createHomeDeliveryOrder = async ({
   items = [],
   customerName,
@@ -56,7 +52,6 @@ export const createHomeDeliveryOrder = async ({
       return { ok: false, message: 'অর্ডার করার জন্য অন্তত একটি ওষুধ যোগ করুন।' };
     }
 
-    // Payment validation (never store full card number or CVV)
     let paymentInfo = { method: paymentMethod };
 
     if (paymentMethod === 'Card') {
@@ -111,7 +106,6 @@ export const createHomeDeliveryOrder = async ({
     const verifiedItems = [];
     const decremented = [];
 
-    // Verify each item from DB, check expiry & stock, and atomically decrement stock
     for (const reqItem of items) {
       const id = reqItem.productId;
       const qty = Math.floor(Number(reqItem.qty));
@@ -210,9 +204,6 @@ export const createHomeDeliveryOrder = async ({
   }
 };
 
-/**
- * Public (Customer): Securely tracks an order by exact orderNo and phone number.
- */
 export const trackHomeDeliveryOrder = async (orderNo, phone) => {
   try {
     const cleanOrderNo = orderNo?.trim().toUpperCase();
@@ -240,9 +231,6 @@ export const trackHomeDeliveryOrder = async (orderNo, phone) => {
   }
 };
 
-/**
- * Admin only: Fetches all Home Delivery orders.
- */
 export const getHomeDeliveryOrders = async () => {
   try {
     const session = await getServerSession(authOptions);
@@ -255,9 +243,6 @@ export const getHomeDeliveryOrders = async () => {
   }
 };
 
-/**
- * Admin only: Updates Home Delivery order status & payment verification.
- */
 export const updateHomeDeliveryOrderStatus = async (orderId, nextStatus, nextPaymentStatus) => {
   try {
     const session = await getServerSession(authOptions);

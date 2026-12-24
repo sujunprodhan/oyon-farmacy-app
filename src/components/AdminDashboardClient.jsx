@@ -110,14 +110,12 @@ const AdminDashboardClient = ({
   const [adminReply, setAdminReply] = useState('');
   const [sendingReply, setSendingReply] = useState(false);
 
-  // Employee form state
   const [empName, setEmpName] = useState('');
   const [empPhone, setEmpPhone] = useState('');
   const [empImage, setEmpImage] = useState('');
   const [editingEmpId, setEditingEmpId] = useState(null);
   const [addingEmp, setAddingEmp] = useState(false);
 
-  // Medicine form state
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
   const [keepCompany, setKeepCompany] = useState(true);
@@ -136,7 +134,6 @@ const AdminDashboardClient = ({
   const [showTopSearchResults, setShowTopSearchResults] = useState(false);
   const topSearchRef = useRef(null);
 
-  // External Medicine API search state
   const [apiQuery, setApiQuery] = useState('');
   const [apiResults, setApiResults] = useState([]);
   const [apiLoading, setApiLoading] = useState(false);
@@ -171,7 +168,6 @@ const AdminDashboardClient = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Poll customer live chat threads every 5 seconds
   useEffect(() => {
     let active = true;
     const pollChats = async () => {
@@ -680,7 +676,7 @@ const AdminDashboardClient = ({
 
   return (
     <div className="min-h-[calc(100vh-64px)] bg-[#0E0C1D] text-white flex relative">
-      {/* Mobile Sidebar Backdrop */}
+
       {sidebarOpen && (
         <div
           onClick={() => setSidebarOpen(false)}
@@ -688,7 +684,6 @@ const AdminDashboardClient = ({
         />
       )}
 
-      {/* Left Dark Navy/Violet Sidebar */}
       <aside
         className={`fixed lg:sticky top-0 left-0 z-40 h-screen w-64 bg-[#131129] border-r border-white/10 flex flex-col justify-between transition-transform duration-200 shrink-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
@@ -706,7 +701,6 @@ const AdminDashboardClient = ({
             </button>
           </div>
 
-          {/* Owner Profile Card */}
           <div className="rounded-2xl bg-[#1C1838] border border-white/10 p-3.5">
             <div className="flex items-center gap-3">
               <div className="relative shrink-0">
@@ -742,7 +736,6 @@ const AdminDashboardClient = ({
             </div>
           </div>
 
-          {/* Quick POS CTA */}
           <Link
             href="/pos"
             className="btn btn-sm w-full bg-amber-400 hover:bg-amber-300 text-[#131129] border-none rounded-xl font-bold"
@@ -751,7 +744,6 @@ const AdminDashboardClient = ({
             Sell / POS Billing
           </Link>
 
-          {/* Sidebar Nav Links */}
           <nav className="space-y-1">
             {navLinks.map((item) => {
               const Icon = item.icon;
@@ -780,9 +772,8 @@ const AdminDashboardClient = ({
         </div>
       </aside>
 
-      {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Dark Bar */}
+
         <div className="sticky top-0 z-20 bg-[#171430]/95 backdrop-blur border-b border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <button
@@ -900,9 +891,8 @@ const AdminDashboardClient = ({
           </div>
         </div>
 
-        {/* Dashboard Body */}
         <div className="p-4 md:p-6 space-y-6 max-w-[1440px] w-full mx-auto">
-          {/* Welcome Header Card */}
+
           <div
             id="sec-overview"
             className="animate-card rounded-2xl bg-gradient-to-r from-[#1D1842] via-[#271F57] to-[#1D1842] border border-white/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg"
@@ -928,7 +918,6 @@ const AdminDashboardClient = ({
             </Link>
           </div>
 
-          {/* Gradient KPI Cards Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {kpiCards.map((card, idx) => {
               const Icon = card.icon;
@@ -952,10 +941,8 @@ const AdminDashboardClient = ({
             })}
           </div>
 
-          {/* Analytics Section (Employee Sales + Dark 7-Day Report) */}
           <AdminSalesCharts sales={sales} users={users} employees={employees} />
 
-          {/* External Medicine API Search & Import */}
           <div
             id="sec-api-import"
             className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-white/10 p-6 shadow-xl"
@@ -1062,7 +1049,6 @@ const AdminDashboardClient = ({
             )}
           </div>
 
-          {/* Add / Edit Medicine Form */}
           <div
             id="sec-add-medicine"
             className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-white/10 p-6 shadow-xl"
@@ -1285,7 +1271,6 @@ const AdminDashboardClient = ({
             </form>
           </div>
 
-          {/* Stock Management Table */}
           <div
             id="sec-stocks"
             className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-white/10 p-5 shadow-xl"
@@ -1434,7 +1419,6 @@ const AdminDashboardClient = ({
             </div>
           </div>
 
-          {/* Dedicated Expired & Expiring Medicines Section */}
           <div
             id="sec-expired"
             className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-rose-500/30 p-5 shadow-xl"
@@ -1557,7 +1541,6 @@ const AdminDashboardClient = ({
             </div>
           </div>
 
-          {/* Shop Employees (No Login Needed) */}
           <div
             id="sec-employees"
             className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-white/10 p-5 shadow-xl"
@@ -1670,7 +1653,6 @@ const AdminDashboardClient = ({
             </div>
           </div>
 
-          {/* Users & Role Management & All Shop Invoices */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div
               id="sec-users"
@@ -1816,7 +1798,6 @@ const AdminDashboardClient = ({
             </div>
           </div>
 
-          {/* Home Delivery Orders & Customer Live Chat */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div
               id="sec-orders"
@@ -1901,7 +1882,6 @@ const AdminDashboardClient = ({
               </div>
             </div>
 
-            {/* Customer Live Chat */}
             <div
               id="sec-chats"
               className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-white/10 p-5 shadow-xl flex flex-col justify-between"

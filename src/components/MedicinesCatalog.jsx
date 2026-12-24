@@ -31,7 +31,6 @@ const MedicinesCatalog = ({ initialMedicines = [] }) => {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [selectedMedicine, setSelectedMedicine] = useState(null);
 
-  // Build dynamic categories sorted by medicine count
   const { allCategories, topCategories } = useMemo(() => {
     const counts = new Map();
     initialMedicines.forEach((m) => {
@@ -83,7 +82,7 @@ const MedicinesCatalog = ({ initialMedicines = [] }) => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-6 space-y-6 text-white">
-      {/* Top Banner */}
+
       <div className="hostinger-gradient rounded-2xl p-6 text-white shadow-xl border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-card">
         <div>
           <span className="text-xs font-semibold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">
@@ -104,7 +103,6 @@ const MedicinesCatalog = ({ initialMedicines = [] }) => {
         </Link>
       </div>
 
-      {/* Search, Company & Dynamic Category Filter */}
       <div className="bg-[#17142B]/95 backdrop-blur-sm rounded-2xl border border-white/10 p-4 shadow-xl space-y-3 animate-card">
         <div className="flex flex-col md:flex-row md:items-center gap-3">
           <div className="relative flex-1">
@@ -179,7 +177,6 @@ const MedicinesCatalog = ({ initialMedicines = [] }) => {
         </div>
       </div>
 
-      {/* Medicine Grid */}
       {filtered.length === 0 ? (
         <div className="bg-[#17142B]/95 backdrop-blur-sm rounded-2xl border border-white/10 p-12 text-center shadow-xl animate-card">
           <div className="w-12 h-12 rounded-2xl bg-[#673DE6]/25 text-[#A5B4FC] flex items-center justify-center mx-auto mb-3">
@@ -284,7 +281,6 @@ const MedicinesCatalog = ({ initialMedicines = [] }) => {
         </>
       )}
 
-      {/* Bangla Product Details Modal */}
       {selectedMedicine && (
         <div
           onClick={() => setSelectedMedicine(null)}
@@ -294,7 +290,7 @@ const MedicinesCatalog = ({ initialMedicines = [] }) => {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-2xl max-h-[86vh] overflow-y-auto bg-[#17142B] border border-white/15 rounded-3xl shadow-2xl animate-card text-white my-auto"
           >
-            {/* Header */}
+
             <div className="hostinger-gradient p-6 flex items-start justify-between gap-4">
               <div>
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold bg-white/15 px-3 py-1 rounded-full">
@@ -323,7 +319,6 @@ const MedicinesCatalog = ({ initialMedicines = [] }) => {
               </button>
             </div>
 
-            {/* Body */}
             <div className="p-6 space-y-4">
               {(() => {
                 const stockInfo = getStockStatusBangla(selectedMedicine.stock);

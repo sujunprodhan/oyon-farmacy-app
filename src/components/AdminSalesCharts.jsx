@@ -7,7 +7,6 @@ import AvatarCircle from '@/components/ui/AvatarCircle';
 const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
   const [empRange, setEmpRange] = useState('all');
 
-  // Last 7 Days data for the dark glowing bar chart & daily list
   const lastSevenDays = useMemo(() => {
     const now = new Date();
     const days = [];
@@ -38,7 +37,6 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
   const sevenDayTotal = lastSevenDays.reduce((sum, d) => sum + d.total, 0);
   const maxSevenDay = Math.max(1, ...lastSevenDays.map((d) => d.total));
 
-  // Payment method breakdown
   const paymentBreakdown = useMemo(() => {
     const methods = { Cash: 0, Card: 0, 'bKash / Nagad': 0 };
     let grandTotal = 0;
@@ -64,7 +62,6 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
     }));
   }, [sales]);
 
-  // Employee sales comparison
   const employeePerformance = useMemo(() => {
     const now = new Date();
     const todayKey = now.toISOString().slice(0, 10);
@@ -135,7 +132,7 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-      {/* Left (2 cols): Employee Performance & Payment Breakdown */}
+
       <div className="xl:col-span-2 space-y-6">
         <div className="bg-[#17142B]/95 backdrop-blur-sm rounded-2xl border border-white/10 p-6 shadow-xl animate-card">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
@@ -206,7 +203,6 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
           )}
         </div>
 
-        {/* Payment Breakdown Card */}
         <div className="bg-[#17142B]/95 backdrop-blur-sm rounded-2xl border border-white/10 p-6 shadow-xl animate-card">
           <div className="flex items-center justify-between mb-4">
             <div>
@@ -238,7 +234,6 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
         </div>
       </div>
 
-      {/* Right (1 col): Dark Maroon/Violet "Last Seven Days Report" Card */}
       <div className="rounded-2xl overflow-hidden shadow-xl border border-white/10 bg-[#17142B] flex flex-col animate-card">
         <div className="bg-gradient-to-br from-[#3A112C] via-[#221238] to-[#131129] text-white p-5">
           <div className="flex items-center justify-between mb-3">
@@ -258,7 +253,6 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
             </p>
           </div>
 
-          {/* Glowing Bars */}
           <div className="h-44 flex items-end justify-between gap-2 pt-6 pb-2 border-b border-white/10">
             {lastSevenDays.map((day) => {
               const heightPct =
@@ -296,7 +290,6 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
           </div>
         </div>
 
-        {/* Daily Breakdown List */}
         <div className="p-4 divide-y divide-white/10 flex-1 bg-[#17142B]">
           {[...lastSevenDays].reverse().map((day) => (
             <div key={day.key} className="py-2 flex items-center justify-between text-xs">

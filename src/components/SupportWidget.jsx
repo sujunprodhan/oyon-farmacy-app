@@ -104,7 +104,7 @@ const SupportWidget = () => {
 
   return (
     <div className="no-print fixed bottom-20 right-5 z-40 flex flex-col items-end gap-3">
-      {/* Live Chat Window */}
+
       {chatOpen && (
         <div className="w-[330px] sm:w-[370px] bg-[#17142B] border border-white/15 rounded-3xl shadow-2xl overflow-hidden animate-card text-white">
           <div className="hostinger-gradient px-5 py-4 flex items-center justify-between">
@@ -125,7 +125,7 @@ const SupportWidget = () => {
           </div>
 
           <div className="p-4 space-y-3">
-            {/* Quick Actions */}
+
             <div className="grid grid-cols-2 gap-2">
               <a
                 href={whatsappUrl}
@@ -236,7 +236,6 @@ const SupportWidget = () => {
         </div>
       )}
 
-      {/* Floating Action Buttons */}
       <div className="flex items-center gap-2.5">
         <a
           href={whatsappUrl}

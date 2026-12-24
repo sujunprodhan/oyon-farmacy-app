@@ -72,7 +72,7 @@ export const authOptions = {
               session.user.image = dbUser.image || '';
             }
           } catch {
-            // Keep token role if DB lookup fails
+
           }
         }
       }

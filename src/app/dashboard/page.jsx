@@ -12,6 +12,11 @@ import AdminDashboardClient from '@/components/AdminDashboardClient';
 import UserDashboardClient from '@/components/UserDashboardClient';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
 
+export const metadata = {
+  title: 'Dashboard',
+  robots: { index: false, follow: false },
+};
+
 async function DashboardContent({ searchParams }) {
   const session = await getServerSession(authOptions);
   if (!session?.user) {

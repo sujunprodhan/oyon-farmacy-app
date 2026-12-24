@@ -8,6 +8,11 @@ import { getProduct } from '@/actions/server/product';
 import PosTerminal from '@/components/PosTerminal';
 import { PosSkeleton } from '@/components/ui/Skeleton';
 
+export const metadata = {
+  title: 'POS Billing Terminal',
+  robots: { index: false, follow: false },
+};
+
 async function PosContent() {
   const session = await getServerSession(authOptions);
   if (!session?.user) {

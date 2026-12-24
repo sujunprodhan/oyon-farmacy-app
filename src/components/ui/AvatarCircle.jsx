@@ -15,7 +15,7 @@ const AvatarCircle = ({ name = 'U', image = '', size = 'sm', className = '' }) =
       <span
         className={`${sizeCls} rounded-full overflow-hidden bg-black border border-white/20 inline-flex items-end justify-center shrink-0 ${className}`}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
+
         <img
           src={image}
           alt={name || 'Profile'}

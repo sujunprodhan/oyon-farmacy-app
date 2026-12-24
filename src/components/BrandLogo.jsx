@@ -3,7 +3,7 @@ import Link from 'next/link';
 const BrandLogo = ({ href = '/', darkBg = false }) => {
   const content = (
     <span className="inline-flex items-center gap-2.5 select-none">
-      {/* Custom Pharmacy Cross + Shield Emblem */}
+
       <span
         className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-sm ${
           darkBg

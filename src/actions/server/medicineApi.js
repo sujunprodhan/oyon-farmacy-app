@@ -49,9 +49,6 @@ const normalizeMedicine = (item) => {
   };
 };
 
-/**
- * Searches the external Bangladesh Medicine API (/api/medicine/search) using X-API-Key from .env.
- */
 export const searchExternalMedicines = async (query) => {
   try {
     const session = await getServerSession(authOptions);

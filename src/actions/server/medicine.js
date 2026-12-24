@@ -47,9 +47,6 @@ const revalidateAll = () => {
   revalidatePath('/product');
 };
 
-/**
- * Admin only: adds a new medicine to the PRODUCT collection.
- */
 export const addMedicine = async (data) => {
   try {
     const auth = await requireAdmin();
@@ -78,9 +75,6 @@ export const addMedicine = async (data) => {
   }
 };
 
-/**
- * Admin only: bulk-imports medicines from the external API into MongoDB PRODUCT collection.
- */
 export const bulkImportMedicines = async (items = [], defaultStock = 50) => {
   try {
     const auth = await requireAdmin();
@@ -157,9 +151,6 @@ export const bulkImportMedicines = async (items = [], defaultStock = 50) => {
   }
 };
 
-/**
- * Admin only: updates an existing medicine's details and stock.
- */
 export const updateMedicine = async (id, data) => {
   try {
     const auth = await requireAdmin();
@@ -194,9 +185,6 @@ export const updateMedicine = async (id, data) => {
   }
 };
 
-/**
- * Admin only: quickly updates stock quantity for a medicine.
- */
 export const adjustMedicineStock = async (id, nextStock) => {
   try {
     const auth = await requireAdmin();
@@ -224,9 +212,6 @@ export const adjustMedicineStock = async (id, nextStock) => {
   }
 };
 
-/**
- * Admin only: removes a medicine by ID from the PRODUCT collection.
- */
 export const deleteMedicine = async (id) => {
   try {
     const auth = await requireAdmin();

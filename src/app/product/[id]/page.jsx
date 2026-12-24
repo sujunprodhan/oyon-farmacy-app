@@ -17,6 +17,41 @@ import {
   getUnitBangla,
 } from '@/lib/medicineBangla';
 
+export async function generateMetadata({ params }) {
+  const { id } = await params;
+  const medicine = await getSingleProduct(id);
+
+  if (!medicine) {
+    return {
+      title: 'Medicine Not Found',
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const medName = `${medicine.name || medicine.title}${medicine.mg ? ` ${medicine.mg}` : ''}`;
+  const desc = [
+    medName,
+    medicine.genericName ? `Generic: ${medicine.genericName}` : '',
+    medicine.companyName ? `Company: ${medicine.companyName}` : '',
+    medicine.indication ? `Indication: ${medicine.indication}` : '',
+    `Price: ৳${Number(medicine.price ?? 0).toFixed(2)}`,
+  ]
+    .filter(Boolean)
+    .join(' • ');
+
+  return {
+    title: `${medName} (${getCategoryBangla(medicine.category)})`,
+    description: desc,
+    alternates: {
+      canonical: `/product/${id}`,
+    },
+    openGraph: {
+      title: `${medName} | Oyon Pharmacy`,
+      description: desc,
+    },
+  };
+}
+
 const ProductDetailsPage = async ({ params }) => {
   const { id } = await params;
   const medicine = await getSingleProduct(id);

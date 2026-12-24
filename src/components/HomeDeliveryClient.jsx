@@ -68,17 +68,15 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
     ];
   }, [initialMedicines, preselectedId]);
 
-  const [activeTab, setActiveTab] = useState('order'); // 'order' | 'track'
+  const [activeTab, setActiveTab] = useState('order');
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState(initialCart);
 
-  // Customer & Delivery form
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [notes, setNotes] = useState('');
 
-  // Payment form
   const [paymentMethod, setPaymentMethod] = useState('bKash');
   const [senderNumber, setSenderNumber] = useState('');
   const [transactionId, setTransactionId] = useState('');
@@ -89,7 +87,6 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
   const [submitting, setSubmitting] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState(null);
 
-  // Order tracking state
   const [trackOrderNo, setTrackOrderNo] = useState('');
   const [trackPhone, setTrackPhone] = useState('');
   const [tracking, setTracking] = useState(false);
@@ -208,7 +205,7 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-6 space-y-6 text-white">
-      {/* Top Banner */}
+
       <div className="hostinger-gradient rounded-2xl p-6 text-white shadow-xl border border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-4 animate-card">
         <div>
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">
@@ -304,7 +301,7 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
         </div>
       ) : (
         <>
-          {/* Order Confirmation Card */}
+
           {confirmedOrder && (
             <div className="bg-gradient-to-r from-emerald-900/60 to-[#17142B] border border-emerald-400/30 rounded-2xl p-6 shadow-xl animate-card space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -336,7 +333,7 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Left: Medicine Picker (7 cols) */}
+
             <div className="lg:col-span-7 bg-[#17142B]/95 border border-white/10 rounded-2xl p-5 shadow-xl space-y-4 animate-card">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <h2 className="text-lg font-bold">ওষুধ নির্বাচন করুন</h2>
@@ -411,7 +408,6 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
               </div>
             </div>
 
-            {/* Right: Cart + Secure Payment Checkout (5 cols) */}
             <div className="lg:col-span-5 bg-[#17142B]/95 border border-white/10 rounded-2xl p-5 shadow-xl space-y-5 animate-card">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-bold flex items-center gap-2">
@@ -423,7 +419,6 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
                 </span>
               </div>
 
-              {/* Cart Items */}
               {cart.length === 0 ? (
                 <div className="text-center py-6 text-xs text-white/55 border border-dashed border-white/15 rounded-xl bg-[#0E0C1D]/60">
                   কার্ট খালি আছে। বাম পাশ থেকে ওষুধ যোগ করুন।
@@ -465,7 +460,6 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
                 </div>
               )}
 
-              {/* Totals */}
               <div className="rounded-xl bg-[#0E0C1D] border border-white/10 p-3.5 space-y-1.5 text-xs">
                 <div className="flex justify-between text-white/70">
                   <span>ওষুধের মূল্য</span>
@@ -481,7 +475,6 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
                 </div>
               </div>
 
-              {/* Checkout Form */}
               <form onSubmit={handleSubmitOrder} className="space-y-3">
                 <input
                   type="text"
@@ -521,7 +514,6 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
                   className="input input-bordered input-sm w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 rounded-xl h-9"
                 />
 
-                {/* Payment Method Cards */}
                 <div className="space-y-2 pt-1">
                   <p className="text-xs font-bold text-white/85">
                     পেমেন্ট মেথড নির্বাচন করুন (Secure Payment):
@@ -548,7 +540,6 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
                   </div>
                 </div>
 
-                {/* Payment Details Box */}
                 <div className="rounded-2xl bg-[#1F1B38] border border-white/15 p-3.5 space-y-2.5">
                   {paymentMethod === 'Card' ? (
                     <>

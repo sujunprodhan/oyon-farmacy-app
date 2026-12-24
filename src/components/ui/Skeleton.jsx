@@ -4,7 +4,7 @@ export const Skeleton = ({ className = '' }) => (
 
 export const DashboardSkeleton = () => (
   <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
-    {/* Header Banner Skeleton */}
+
     <div className="rounded-2xl bg-[#17142B] border border-white/10 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div className="space-y-2.5">
         <Skeleton className="h-5 w-32 rounded-full" />
@@ -14,7 +14,6 @@ export const DashboardSkeleton = () => (
       <Skeleton className="h-10 w-36 rounded-xl" />
     </div>
 
-    {/* KPI Cards Skeleton */}
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       {[1, 2, 3, 4].map((n) => (
         <div
@@ -30,7 +29,6 @@ export const DashboardSkeleton = () => (
       ))}
     </div>
 
-    {/* Form / Table Skeleton */}
     <div className="bg-[#17142B] rounded-2xl border border-white/10 p-6 space-y-4">
       <Skeleton className="h-6 w-48" />
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">

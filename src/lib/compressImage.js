@@ -1,6 +1,3 @@
-/**
- * Compresses an uploaded image File into a 128x128 JPEG dataURL in the browser.
- */
 export const compressImageToDataUrl = (file, maxSize = 128) =>
   new Promise((resolve, reject) => {
     if (!file) {
@@ -21,7 +18,6 @@ export const compressImageToDataUrl = (file, maxSize = 128) =>
           return;
         }
 
-        // Top-biased crop to square so portrait heads are not cut off
         const minSide = Math.min(img.width, img.height);
         const sx = (img.width - minSide) / 2;
         const sy = Math.max(0, (img.height - minSide) * 0.15);

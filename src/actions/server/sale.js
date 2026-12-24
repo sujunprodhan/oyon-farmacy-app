@@ -6,9 +6,6 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
 import { collection, dbConnect } from '@/lib/dbConnect';
 
-/**
- * Records a POS sale, decrements medicine stock, and saves the invoice.
- */
 export const createSale = async ({
   items,
   customerName,
@@ -33,7 +30,6 @@ export const createSale = async ({
 
     const productCollection = dbConnect(collection.PRODUCT);
 
-    // Update stock for each sold medicine
     for (const item of items) {
       if (item.productId && item.productId.length === 24) {
         await productCollection.updateOne(
@@ -81,9 +77,6 @@ export const createSale = async ({
   }
 };
 
-/**
- * Fetches recent POS sales for the logged-in user's dashboard.
- */
 export const getMySales = async (limit = 30) => {
   try {
     const session = await getServerSession(authOptions);
@@ -104,9 +97,6 @@ export const getMySales = async (limit = 30) => {
   }
 };
 
-/**
- * Admin only: fetches all POS sales across the shop.
- */
 export const getAllSales = async (limit = 50) => {
   try {
     const session = await getServerSession(authOptions);
@@ -127,9 +117,6 @@ export const getAllSales = async (limit = 50) => {
   }
 };
 
-/**
- * Updates an existing POS invoice and reconciles medicine stock.
- */
 export const updateSale = async ({
   saleId,
   items,
@@ -161,7 +148,6 @@ export const updateSale = async ({
       return { ok: false, message: 'Invoice not found.' };
     }
 
-    // Restore stock from previous invoice items
     for (const oldItem of existingSale.items || []) {
       if (oldItem.productId && oldItem.productId.length === 24) {
         await productCollection.updateOne(
@@ -171,7 +157,6 @@ export const updateSale = async ({
       }
     }
 
-    // Deduct stock for updated invoice items
     for (const item of items) {
       if (item.productId && item.productId.length === 24) {
         await productCollection.updateOne(

@@ -51,7 +51,6 @@ export const ToastProvider = ({ children }) => {
     <ToastContext.Provider value={toast}>
       {children}
 
-      {/* Shadcn/Sonner-style Toast Viewport */}
       <div
         aria-live="polite"
         className="fixed bottom-5 right-5 z-50 flex flex-col gap-2.5 w-full max-w-sm px-4 sm:px-0 pointer-events-none"

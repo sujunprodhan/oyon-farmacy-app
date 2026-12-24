@@ -6,9 +6,6 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
 import { collection, dbConnect } from '@/lib/dbConnect';
 
-/**
- * Returns all shop employees (no login account required).
- */
 export const getShopEmployees = async () => {
   try {
     const session = await getServerSession(authOptions);
@@ -28,9 +25,6 @@ export const getShopEmployees = async () => {
   }
 };
 
-/**
- * Admin only: adds a shop employee (Name + optional Phone) without needing a login account.
- */
 export const addShopEmployee = async ({ name, phone, image = '' }) => {
   try {
     const session = await getServerSession(authOptions);
@@ -66,9 +60,6 @@ export const addShopEmployee = async ({ name, phone, image = '' }) => {
   }
 };
 
-/**
- * Admin only: updates an existing shop employee's name, phone, and photo.
- */
 export const updateShopEmployee = async (id, { name, phone, image }) => {
   try {
     const session = await getServerSession(authOptions);
@@ -111,9 +102,6 @@ export const updateShopEmployee = async (id, { name, phone, image }) => {
   }
 };
 
-/**
- * Admin only: removes a shop employee by ID.
- */
 export const deleteShopEmployee = async (id) => {
   try {
     const session = await getServerSession(authOptions);

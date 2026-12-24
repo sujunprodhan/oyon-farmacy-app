@@ -156,7 +156,6 @@ const PosTerminal = ({
         return;
       }
 
-      // Reconcile local stock: add back old invoice qty, subtract new cart qty
       setMedicines((prev) =>
         prev.map((med) => {
           const prevSold = (lastInvoice.items || []).find((i) => i.productId === med._id);
@@ -212,7 +211,7 @@ const PosTerminal = ({
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
-      {/* Top Hostinger-style Banner */}
+
       <div className="no-print hostinger-gradient rounded-2xl p-5 text-white shadow-xl border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-card">
         <div>
           <h1 className="text-2xl font-bold">{shopName} — POS Billing</h1>
@@ -235,7 +234,7 @@ const PosTerminal = ({
       )}
 
       <div className="no-print grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Medicine Search & Catalog */}
+
         <div className="lg:col-span-2 bg-[#17142B]/95 backdrop-blur-sm rounded-2xl border border-white/10 p-5 shadow-xl animate-card">
           <div className="relative mb-4">
             <FaSearch
@@ -319,7 +318,6 @@ const PosTerminal = ({
           )}
         </div>
 
-        {/* Right: POS Cart & Checkout */}
         <div className="bg-[#17142B]/95 backdrop-blur-sm rounded-2xl border border-white/10 p-5 shadow-xl flex flex-col justify-between animate-card">
           <div>
             <div className="flex items-center gap-2 mb-4">
@@ -459,7 +457,6 @@ const PosTerminal = ({
         </div>
       </div>
 
-      {/* Printable Invoice Summary */}
       {lastInvoice && (
         <div
           id="printable-invoice"

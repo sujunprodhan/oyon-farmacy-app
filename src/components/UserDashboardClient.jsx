@@ -23,7 +23,7 @@ const UserDashboardClient = ({ user, initialMedicines = [], initialSales = [] })
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-6 space-y-6 text-white">
-      {/* Top Employee Banner */}
+
       <div className="hostinger-gradient rounded-2xl p-6 text-white shadow-xl border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-card">
         <div>
           <span className="text-xs font-semibold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">
@@ -42,7 +42,6 @@ const UserDashboardClient = ({ user, initialMedicines = [], initialSales = [] })
         </Link>
       </div>
 
-      {/* Employee KPI Cards (Colorful Gradient Cards matching Admin Dashboard) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div
           style={{ animationDelay: '60ms' }}
@@ -90,7 +89,6 @@ const UserDashboardClient = ({ user, initialMedicines = [], initialSales = [] })
         </div>
       </div>
 
-      {/* Read-only Medicine Stock Lookup & Employee Sales */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div
           style={{ animationDelay: '260ms' }}

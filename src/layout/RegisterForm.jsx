@@ -67,7 +67,7 @@ const RegisterForm = () => {
   return (
     <div className="min-h-[calc(100vh-140px)] flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-5 bg-[#17142B]/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-white/15 overflow-hidden animate-card">
-        {/* Left Hostinger-style Brand Panel */}
+
         <div className="md:col-span-2 hostinger-gradient text-white p-8 flex flex-col justify-between">
           <div>
             <span className="inline-block text-xs font-semibold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">
@@ -97,7 +97,6 @@ const RegisterForm = () => {
           </ul>
         </div>
 
-        {/* Right Form Panel */}
         <div className="md:col-span-3 p-8 md:p-10 text-white">
           <h1 className="text-2xl font-bold text-white">Create Account</h1>
           <p className="text-sm text-white/60 mt-1">

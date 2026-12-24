@@ -7,10 +7,6 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
 import { collection, dbConnect } from '@/lib/dbConnect';
 
-/**
- * Registers a new user account with default role 'user'.
- * Roles (admin/user) are managed by an Admin from the dashboard.
- */
 export const registerUser = async ({ name, email, password }) => {
   try {
     const cleanName = name?.trim();
@@ -57,9 +53,6 @@ export const registerUser = async ({ name, email, password }) => {
   }
 };
 
-/**
- * Admin only: returns all registered users (without passwords).
- */
 export const getAllUsers = async () => {
   try {
     const session = await getServerSession(authOptions);
@@ -79,9 +72,6 @@ export const getAllUsers = async () => {
   }
 };
 
-/**
- * Admin only: changes a user's role between 'admin' and 'user'.
- */
 export const updateUserRole = async (id, nextRole) => {
   try {
     const session = await getServerSession(authOptions);
@@ -108,9 +98,6 @@ export const updateUserRole = async (id, nextRole) => {
   }
 };
 
-/**
- * Admin only: removes a user account by ID.
- */
 export const deleteUser = async (id) => {
   try {
     const session = await getServerSession(authOptions);
@@ -131,9 +118,6 @@ export const deleteUser = async (id) => {
   }
 };
 
-/**
- * Returns minimal staff/user list ({ _id, name, role }) for POS cashier selection.
- */
 export const getStaffList = async () => {
   try {
     const session = await getServerSession(authOptions);
@@ -153,9 +137,6 @@ export const getStaffList = async () => {
   }
 };
 
-/**
- * Updates the logged-in user's profile name and/or profile photo.
- */
 export const updateMyProfile = async ({ name, image }) => {
   try {
     const session = await getServerSession(authOptions);

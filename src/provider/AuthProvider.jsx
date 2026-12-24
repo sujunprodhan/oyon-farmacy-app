@@ -5,7 +5,7 @@ import { ToastProvider } from '@/components/ui/ToastProvider';
 
 const AuthProvider = ({ children }) => {
   return (
-    <SessionProvider>
+    <SessionProvider refetchOnWindowFocus={false} refetchWhenOffline={false}>
       <ToastProvider>{children}</ToastProvider>
     </SessionProvider>
   );

@@ -28,7 +28,10 @@ export default function RootLayout({ children }) {
       data-theme="dark"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col pharmacy-body-bg text-base-content">
+      <body
+        suppressHydrationWarning
+        className="min-h-full flex flex-col pharmacy-body-bg text-base-content"
+      >
         <AuthProvider>
           <Suspense fallback={<div className="h-16 bg-[#131129]/95 border-b border-white/10" />}>
             <Navbar />

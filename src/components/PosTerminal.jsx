@@ -213,7 +213,7 @@ const PosTerminal = ({
   return (
     <div className="max-w-7xl mx-auto px-4 py-6 space-y-6">
       {/* Top Hostinger-style Banner */}
-      <div className="no-print hostinger-gradient rounded-2xl p-5 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="no-print hostinger-gradient rounded-2xl p-5 text-white shadow-xl border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-card">
         <div>
           <h1 className="text-2xl font-bold">{shopName} — POS Billing</h1>
           <p className="text-sm text-white/80">
@@ -229,30 +229,30 @@ const PosTerminal = ({
       </div>
 
       {message && (
-        <div className="no-print rounded-xl bg-[#F4F5FF] border border-[#E5E7FB] text-[#2F1C6A] px-4 py-2.5 text-sm font-medium">
+        <div className="no-print rounded-xl bg-[#673DE6]/20 border border-[#8C85FF]/30 text-[#C4B5FD] px-4 py-2.5 text-sm font-medium">
           {message}
         </div>
       )}
 
       <div className="no-print grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left: Medicine Search & Catalog */}
-        <div className="lg:col-span-2 bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm">
+        <div className="lg:col-span-2 bg-[#17142B]/95 backdrop-blur-sm rounded-2xl border border-white/10 p-5 shadow-xl animate-card">
           <div className="relative mb-4">
             <FaSearch
               size={14}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6B7280]"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/45"
             />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search medicine by name, generic, or category..."
-              className="input input-bordered w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none pl-10 rounded-xl"
+              className="input input-bordered w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none pl-10 rounded-xl"
             />
           </div>
 
           {filteredMedicines.length === 0 ? (
-            <div className="text-center py-12 text-[#6B7280]">
+            <div className="text-center py-12 text-white/55">
               No medicines found. Add medicines from your Dashboard first.
             </div>
           ) : (
@@ -269,36 +269,36 @@ const PosTerminal = ({
                 return (
                   <div
                     key={med._id}
-                    className={`p-3.5 rounded-xl border transition-colors flex items-center justify-between gap-3 ${
+                    className={`p-3.5 rounded-xl border transition-all flex items-center justify-between gap-3 ${
                       isExpired
-                        ? 'border-red-200 bg-red-50/40'
-                        : 'border-[#E5E7FB] bg-white hover:border-[#8C85FF]'
+                        ? 'border-rose-500/30 bg-rose-500/10'
+                        : 'border-white/10 bg-[#1F1B38] hover:border-[#8C85FF]'
                     }`}
                   >
                     <div className="min-w-0">
-                      <p className="font-semibold text-[#1D1E20] truncate">
+                      <p className="font-semibold text-white truncate">
                         {med.name || med.title} {med.mg ? `(${med.mg})` : ''}
                       </p>
-                      <p className="text-xs text-[#6B7280] truncate">
+                      <p className="text-xs text-white/60 truncate">
                         {[med.companyName, med.genericName, med.category]
                           .filter(Boolean)
                           .join(' • ') || 'Medicine'}
                       </p>
                       <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                        <span className="font-bold text-[#673DE6]">৳{Number(med.price ?? 0)}</span>
+                        <span className="font-bold text-[#A5B4FC]">৳{Number(med.price ?? 0)}</span>
                         <span
                           className={`badge badge-sm border-none font-medium ${
                             stock > 10
-                              ? 'bg-emerald-100 text-emerald-800'
+                              ? 'bg-emerald-500/20 text-emerald-300'
                               : stock > 0
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-red-100 text-red-700'
+                                ? 'bg-amber-500/20 text-amber-300'
+                                : 'bg-rose-500/20 text-rose-300'
                           }`}
                         >
                           Stock: {stock}
                         </span>
                         {isExpired && (
-                          <span className="badge badge-sm bg-red-100 text-red-700 border-none font-semibold">
+                          <span className="badge badge-sm bg-rose-500/20 text-rose-300 border-none font-semibold">
                             Expired
                           </span>
                         )}
@@ -320,19 +320,19 @@ const PosTerminal = ({
         </div>
 
         {/* Right: POS Cart & Checkout */}
-        <div className="bg-white/95 backdrop-blur-sm rounded-2xl border border-[#E5E7FB] p-5 shadow-sm flex flex-col justify-between">
+        <div className="bg-[#17142B]/95 backdrop-blur-sm rounded-2xl border border-white/10 p-5 shadow-xl flex flex-col justify-between animate-card">
           <div>
             <div className="flex items-center gap-2 mb-4">
-              <span className="w-8 h-8 rounded-lg bg-[#F4F5FF] text-[#673DE6] flex items-center justify-center">
+              <span className="w-8 h-8 rounded-lg bg-[#673DE6]/25 text-[#A5B4FC] flex items-center justify-center">
                 <FaShoppingCart size={14} />
               </span>
-              <h2 className="text-lg font-bold text-[#2F1C6A]">Current Bill</h2>
+              <h2 className="text-lg font-bold text-white">Current Bill</h2>
             </div>
 
             <div className="space-y-2.5 mb-4">
               {cashierOptions.length > 0 && (
                 <div>
-                  <label className="block text-[11px] font-semibold text-[#2F1C6A] mb-1">
+                  <label className="block text-[11px] font-semibold text-white/75 mb-1">
                     Sold By (Employee)
                   </label>
                   <div className="flex items-center gap-2">
@@ -344,7 +344,7 @@ const PosTerminal = ({
                     <select
                       value={selectedCashierId}
                       onChange={(e) => setSelectedCashierId(e.target.value)}
-                      className="select select-bordered select-sm w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
+                      className="select select-bordered select-sm w-full bg-[#0E0C1D] border-white/15 text-white focus:border-[#8C85FF] focus:outline-none rounded-lg"
                     >
                       {cashierOptions.map((staff) => (
                         <option key={staff._id} value={staff._id}>
@@ -360,12 +360,12 @@ const PosTerminal = ({
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="Customer Name (optional)"
-                className="input input-bordered input-sm w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
+                className="input input-bordered input-sm w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-lg"
               />
               <select
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
-                className="select select-bordered select-sm w-full bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
+                className="select select-bordered select-sm w-full bg-[#0E0C1D] border-white/15 text-white focus:border-[#8C85FF] focus:outline-none rounded-lg"
               >
                 <option value="Cash">Cash</option>
                 <option value="Card">Card</option>
@@ -374,7 +374,7 @@ const PosTerminal = ({
             </div>
 
             {cart.length === 0 ? (
-              <div className="text-center py-8 text-sm text-[#6B7280] border border-dashed border-[#E5E7FB] rounded-xl bg-[#F6F7FE]/50">
+              <div className="text-center py-8 text-sm text-white/50 border border-dashed border-white/15 rounded-xl bg-[#0E0C1D]/50">
                 Cart is empty. Click &quot;+ Add&quot; on a medicine.
               </div>
             ) : (
@@ -382,11 +382,11 @@ const PosTerminal = ({
                 {cart.map((item) => (
                   <div
                     key={item.productId}
-                    className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-[#E5E7FB] bg-[#F6F7FE]/60 text-sm"
+                    className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-white/10 bg-[#1F1B38] text-sm"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-[#1D1E20] truncate">{item.name}</p>
-                      <p className="text-xs text-[#6B7280]">
+                      <p className="font-semibold text-white truncate">{item.name}</p>
+                      <p className="text-xs text-white/60">
                         ৳{item.price} × {item.qty} = ৳{item.price * item.qty}
                       </p>
                     </div>
@@ -394,15 +394,15 @@ const PosTerminal = ({
                       <button
                         type="button"
                         onClick={() => updateQty(item.productId, -1)}
-                        className="btn btn-xs bg-white border-[#E5E7FB] hover:border-[#673DE6]"
+                        className="btn btn-xs bg-[#0E0C1D] text-white border-white/15 hover:border-[#8C85FF]"
                       >
                         -
                       </button>
-                      <span className="w-6 text-center font-semibold text-[#2F1C6A]">{item.qty}</span>
+                      <span className="w-6 text-center font-semibold text-white">{item.qty}</span>
                       <button
                         type="button"
                         onClick={() => updateQty(item.productId, 1)}
-                        className="btn btn-xs bg-white border-[#E5E7FB] hover:border-[#673DE6]"
+                        className="btn btn-xs bg-[#0E0C1D] text-white border-white/15 hover:border-[#8C85FF]"
                       >
                         +
                       </button>
@@ -413,31 +413,31 @@ const PosTerminal = ({
             )}
           </div>
 
-          <div className="border-t border-[#E5E7FB] pt-4 mt-4 space-y-2 text-sm">
-            <div className="flex justify-between text-[#6B7280]">
+          <div className="border-t border-white/10 pt-4 mt-4 space-y-2 text-sm">
+            <div className="flex justify-between text-white/65">
               <span>Subtotal</span>
-              <span className="font-medium text-[#1D1E20]">৳{subtotal.toFixed(2)}</span>
+              <span className="font-medium text-white">৳{subtotal.toFixed(2)}</span>
             </div>
-            <div className="flex items-center justify-between gap-2 text-[#6B7280]">
+            <div className="flex items-center justify-between gap-2 text-white/65">
               <span>Discount (৳)</span>
               <input
                 type="number"
                 min={0}
                 value={discount}
                 onChange={(e) => setDiscount(e.target.value)}
-                className="input input-bordered input-xs w-24 text-right bg-white border-[#E5E7FB] focus:border-[#673DE6] focus:outline-none rounded-lg"
+                className="input input-bordered input-xs w-24 text-right bg-[#0E0C1D] border-white/15 text-white focus:border-[#8C85FF] focus:outline-none rounded-lg"
               />
             </div>
-            <div className="flex justify-between text-base font-bold pt-2 border-t border-[#E5E7FB] text-[#2F1C6A]">
+            <div className="flex justify-between text-base font-bold pt-2 border-t border-white/10 text-white">
               <span>Total</span>
-              <span className="text-[#673DE6]">৳{total.toFixed(2)}</span>
+              <span className="text-[#A5B4FC]">৳{total.toFixed(2)}</span>
             </div>
 
             <button
               type="button"
               disabled={cart.length === 0 || loading}
               onClick={handleCheckout}
-              className="btn w-full mt-2 bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-xl font-semibold"
+              className="btn w-full mt-2 bg-gradient-to-r from-[#5025D1] to-[#673DE6] hover:from-[#673DE6] hover:to-[#8C85FF] text-white border-none rounded-xl font-semibold shadow-md"
             >
               {loading
                 ? 'Processing...'
@@ -450,7 +450,7 @@ const PosTerminal = ({
               <button
                 type="button"
                 onClick={handleCancelEdit}
-                className="btn btn-sm btn-ghost w-full text-[#6B7280]"
+                className="btn btn-sm btn-ghost w-full text-white/60 hover:text-white"
               >
                 Cancel Invoice Edit
               </button>
@@ -463,17 +463,17 @@ const PosTerminal = ({
       {lastInvoice && (
         <div
           id="printable-invoice"
-          className="bg-white border border-[#E5E7FB] rounded-2xl p-6 shadow-sm"
+          className="bg-[#17142B] border border-white/10 rounded-2xl p-6 shadow-xl text-white animate-card"
         >
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4 pb-3 border-b border-[#E5E7FB]">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4 pb-3 border-b border-white/10">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#673DE6]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#A5B4FC]">
                 {shopName}
               </p>
-              <h3 className="font-bold text-lg text-[#2F1C6A]">
+              <h3 className="font-bold text-lg text-white">
                 Invoice: {lastInvoice.invoiceNo}
               </h3>
-              <p className="text-xs text-[#6B7280] mt-0.5">
+              <p className="text-xs text-white/60 mt-0.5">
                 Customer: {lastInvoice.customerName} • Payment: {lastInvoice.paymentMethod}
                 {lastInvoice.cashierName ? ` • Employee: ${lastInvoice.cashierName}` : ''}
               </p>
@@ -482,7 +482,7 @@ const PosTerminal = ({
               <button
                 type="button"
                 onClick={handleEditInvoice}
-                className="btn btn-sm bg-white border border-[#E5E7FB] text-[#2F1C6A] hover:border-[#673DE6] rounded-lg"
+                className="btn btn-sm bg-white/10 border border-white/15 text-white hover:bg-white/20 rounded-lg"
               >
                 <FaEdit size={13} />
                 Edit Invoice
@@ -490,7 +490,7 @@ const PosTerminal = ({
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="btn btn-sm bg-[#F4F5FF] text-[#673DE6] hover:bg-[#E5E7FB] border-none rounded-lg"
+                className="btn btn-sm bg-[#673DE6] text-white hover:bg-[#5025D1] border-none rounded-lg"
               >
                 <FaPrint size={13} />
                 Print Receipt
@@ -498,8 +498,8 @@ const PosTerminal = ({
             </div>
           </div>
           <div className="overflow-x-auto">
-            <table className="table table-sm">
-              <thead className="bg-[#F6F7FE] text-[#2F1C6A]">
+            <table className="table table-sm text-white/90">
+              <thead className="bg-[#1F1B38] text-white/80">
                 <tr>
                   <th>Medicine</th>
                   <th>Qty</th>
@@ -509,7 +509,7 @@ const PosTerminal = ({
               </thead>
               <tbody>
                 {lastInvoice.items.map((item, idx) => (
-                  <tr key={idx}>
+                  <tr key={idx} className="border-white/10">
                     <td>{item.name}</td>
                     <td>{item.qty}</td>
                     <td>৳{item.price}</td>
@@ -519,7 +519,7 @@ const PosTerminal = ({
               </tbody>
             </table>
           </div>
-          <div className="text-right font-bold mt-3 text-[#673DE6]">
+          <div className="text-right font-bold mt-3 text-[#A5B4FC]">
             Net Paid: ৳{Number(lastInvoice.total).toFixed(2)}
           </div>
         </div>

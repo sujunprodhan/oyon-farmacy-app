@@ -2,7 +2,8 @@ const SIZE_CLASSES = {
   xs: 'w-6 h-6 text-[10px]',
   sm: 'w-7 h-7 text-xs',
   md: 'w-9 h-9 text-sm',
-  lg: 'w-12 h-12 text-base',
+  lg: 'w-14 h-14 text-lg',
+  xl: 'w-16 h-16 text-xl',
 };
 
 const AvatarCircle = ({ name = 'U', image = '', size = 'sm', className = '' }) => {
@@ -11,12 +12,16 @@ const AvatarCircle = ({ name = 'U', image = '', size = 'sm', className = '' }) =
 
   if (image) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={image}
-        alt={name || 'Profile'}
-        className={`${sizeCls} rounded-full object-cover border border-[#E5E7FB] shrink-0 ${className}`}
-      />
+      <span
+        className={`${sizeCls} rounded-full overflow-hidden bg-black border border-white/20 inline-flex items-end justify-center shrink-0 ${className}`}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={image}
+          alt={name || 'Profile'}
+          className="w-full h-full object-contain pt-0.5"
+        />
+      </span>
     );
   }
 

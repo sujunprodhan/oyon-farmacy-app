@@ -8,6 +8,9 @@ export const collection = {
   USER: 'user',
   SALE: 'sales',
   EMPLOYEE: 'employees',
+  ORDER: 'orders',
+  CHAT: 'chats',
+  CHAT_CUSTOMER: 'chat_customers',
 };
 
 const client = uri

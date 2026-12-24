@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import Navbar from '@/sections/Navbar';
 import Footer from '@/sections/Footer';
+import SupportWidget from '@/components/SupportWidget';
 import AuthProvider from '@/provider/AuthProvider';
 
 const geistSans = Geist({
@@ -24,16 +25,17 @@ export default function RootLayout({ children }) {
   return (
     <html
       lang="en"
-      data-theme="winter"
+      data-theme="dark"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col pharmacy-body-bg text-base-content">
         <AuthProvider>
-          <Suspense fallback={<div className="h-16 bg-white/95 border-b border-[#E5E7FB]" />}>
+          <Suspense fallback={<div className="h-16 bg-[#131129]/95 border-b border-white/10" />}>
             <Navbar />
           </Suspense>
           <main className="flex-1">{children}</main>
           <Footer />
+          <SupportWidget />
         </AuthProvider>
       </body>
     </html>

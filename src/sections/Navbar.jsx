@@ -25,6 +25,7 @@ const Navbar = () => {
   const navItems = [
     { name: 'Home', href: '/' },
     { name: 'Medicines', href: '/product' },
+    { name: 'Home Delivery', href: '/order' },
     { name: 'POS Billing', href: '/pos' },
     { name: 'Dashboard', href: '/dashboard' },
   ];
@@ -37,8 +38,8 @@ const Navbar = () => {
           href={item.href}
           className={`font-medium rounded-lg transition-colors ${
             isActive
-              ? 'bg-[#F4F5FF] text-[#673DE6] font-semibold'
-              : 'text-[#1D1E20] hover:text-[#673DE6] hover:bg-[#F6F7FE]'
+              ? 'bg-[#673DE6] text-white font-semibold shadow-sm'
+              : 'text-white/75 hover:text-white hover:bg-white/10'
           }`}
         >
           {item.name}
@@ -48,11 +49,11 @@ const Navbar = () => {
   });
 
   return (
-    <header className="bg-white/95 backdrop-blur border-b border-[#E5E7FB] sticky top-0 z-30">
+    <header className="bg-[#131129]/95 backdrop-blur border-b border-white/10 sticky top-0 z-30">
       <div className="navbar max-w-7xl mx-auto px-4">
         <div className="navbar-start">
           <div className="dropdown">
-            <div tabIndex={0} role="button" className="btn btn-ghost lg:hidden text-[#2F1C6A]">
+            <div tabIndex={0} role="button" className="btn btn-ghost lg:hidden text-white">
               <svg
                 aria-label="Menu"
                 xmlns="http://www.w3.org/2000/svg"
@@ -71,12 +72,12 @@ const Navbar = () => {
             </div>
             <ul
               tabIndex={-1}
-              className="menu menu-sm dropdown-content bg-white rounded-xl z-20 mt-3 w-52 p-2 shadow-lg border border-[#E5E7FB]"
+              className="menu menu-sm dropdown-content bg-[#1B1734] rounded-xl z-20 mt-3 w-52 p-2 shadow-2xl border border-white/10"
             >
               {navLinks}
             </ul>
           </div>
-          <BrandLogo href="/" />
+          <BrandLogo href="/" darkBg />
         </div>
 
         <div className="navbar-center hidden lg:flex">
@@ -94,28 +95,28 @@ const Navbar = () => {
               <div
                 tabIndex={0}
                 role="button"
-                className="inline-flex items-center gap-2 rounded-full bg-[#F4F5FF] hover:bg-[#E5E7FB]/70 border border-[#E5E7FB] text-[#2F1C6A] text-xs font-semibold py-1 pl-1.5 pr-3 cursor-pointer transition-colors"
+                className="inline-flex items-center gap-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold py-1 pl-1.5 pr-3 cursor-pointer transition-colors whitespace-nowrap shrink-0"
               >
                 <AvatarCircle name={session.user.name} image={session.user.image} size="xs" />
-                <span className="max-w-[90px] sm:max-w-none truncate">{session.user.name}</span>
-                <span className="uppercase text-[10px] px-1.5 py-0.5 rounded bg-[#673DE6] text-white">
+                <span className="max-w-[110px] sm:max-w-none truncate">{session.user.name}</span>
+                <span className="uppercase text-[10px] px-1.5 py-0.5 rounded bg-[#673DE6] text-white shrink-0">
                   {session.user.role || 'user'}
                 </span>
-                <FaChevronDown size={10} className="text-[#6B7280]" />
+                <FaChevronDown size={10} className="text-white/60 shrink-0" />
               </div>
 
               <ul
                 tabIndex={0}
-                className="menu dropdown-content bg-white rounded-2xl z-30 mt-2.5 w-60 p-2 shadow-lg border border-[#E5E7FB]"
+                className="menu dropdown-content bg-[#1B1734] rounded-2xl z-30 mt-2.5 w-60 p-2 shadow-2xl border border-white/10 text-white"
               >
-                <li className="px-3 py-2 border-b border-[#E5E7FB] mb-1 pointer-events-none">
+                <li className="px-3 py-2 border-b border-white/10 mb-1 pointer-events-none">
                   <div className="flex items-center gap-2.5 p-0">
                     <AvatarCircle name={session.user.name} image={session.user.image} size="md" />
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#2F1C6A] truncate">
+                      <p className="text-xs font-bold text-white truncate">
                         {session.user.name}
                       </p>
-                      <p className="text-[11px] text-[#6B7280] truncate">{session.user.email}</p>
+                      <p className="text-[11px] text-white/60 truncate">{session.user.email}</p>
                     </div>
                   </div>
                 </li>
@@ -125,18 +126,18 @@ const Navbar = () => {
                     <li>
                       <Link
                         href="/dashboard"
-                        className="text-sm font-medium text-[#2F1C6A] hover:bg-[#F4F5FF] hover:text-[#673DE6] rounded-xl"
+                        className="text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white rounded-xl"
                       >
-                        <FaUserShield size={14} className="text-[#673DE6]" />
+                        <FaUserShield size={14} className="text-[#8C85FF]" />
                         Admin Dashboard
                       </Link>
                     </li>
                     <li>
                       <Link
                         href="/dashboard?view=user"
-                        className="text-sm font-medium text-[#2F1C6A] hover:bg-[#F4F5FF] hover:text-[#673DE6] rounded-xl"
+                        className="text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white rounded-xl"
                       >
-                        <FaTachometerAlt size={14} className="text-[#673DE6]" />
+                        <FaTachometerAlt size={14} className="text-[#8C85FF]" />
                         User Dashboard
                       </Link>
                     </li>
@@ -145,9 +146,9 @@ const Navbar = () => {
                   <li>
                     <Link
                       href="/dashboard"
-                      className="text-sm font-medium text-[#2F1C6A] hover:bg-[#F4F5FF] hover:text-[#673DE6] rounded-xl"
+                      className="text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white rounded-xl"
                     >
-                      <FaTachometerAlt size={14} className="text-[#673DE6]" />
+                      <FaTachometerAlt size={14} className="text-[#8C85FF]" />
                       User Dashboard
                     </Link>
                   </li>
@@ -156,18 +157,18 @@ const Navbar = () => {
                 <li>
                   <Link
                     href="/pos"
-                    className="text-sm font-medium text-[#2F1C6A] hover:bg-[#F4F5FF] hover:text-[#673DE6] rounded-xl"
+                    className="text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white rounded-xl"
                   >
-                    <FaCashRegister size={14} className="text-[#673DE6]" />
+                    <FaCashRegister size={14} className="text-[#8C85FF]" />
                     POS Billing
                   </Link>
                 </li>
 
-                <li className="mt-1 pt-1 border-t border-[#E5E7FB]">
+                <li className="mt-1 pt-1 border-t border-white/10">
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="text-sm font-medium text-red-600 hover:bg-red-50 rounded-xl"
+                    className="text-sm font-medium text-rose-400 hover:bg-rose-500/15 rounded-xl"
                   >
                     <FaSignOutAlt size={14} />
                     Logout
@@ -179,7 +180,7 @@ const Navbar = () => {
             <>
               <Link
                 href="/login"
-                className="btn btn-sm btn-ghost text-[#2F1C6A] hover:bg-[#F4F5FF] rounded-lg"
+                className="btn btn-sm btn-ghost text-white/85 hover:bg-white/10 rounded-lg"
               >
                 Login
               </Link>

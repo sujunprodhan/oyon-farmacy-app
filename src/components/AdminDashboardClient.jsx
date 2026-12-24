@@ -12,14 +12,17 @@ import {
   FaCashRegister,
   FaClock,
   FaCloudDownloadAlt,
+  FaComments,
   FaEdit,
   FaExclamationTriangle,
   FaFileInvoiceDollar,
+  FaPaperPlane,
   FaPlus,
   FaReceipt,
   FaSearch,
   FaTachometerAlt,
   FaTimes,
+  FaTruck,
   FaUsers,
   FaUserShield,
   FaUserTie,
@@ -38,6 +41,8 @@ import {
   deleteShopEmployee,
   updateShopEmployee,
 } from '@/actions/server/employee';
+import { getAllChatThreads, sendChatMessage } from '@/actions/server/chat';
+import { updateHomeDeliveryOrderStatus } from '@/actions/server/order';
 import AdminSalesCharts from '@/components/AdminSalesCharts';
 import AvatarCircle from '@/components/ui/AvatarCircle';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -83,6 +88,8 @@ const AdminDashboardClient = ({
   initialSales = [],
   initialUsers = [],
   initialEmployees = [],
+  initialOrders = [],
+  initialChats = [],
 }) => {
   const toast = useToast();
   const { update: updateSession } = useSession();
@@ -97,6 +104,11 @@ const AdminDashboardClient = ({
   const [sales] = useState(initialSales);
   const [users, setUsers] = useState(initialUsers);
   const [employees, setEmployees] = useState(initialEmployees);
+  const [orders, setOrders] = useState(initialOrders);
+  const [chatThreads, setChatThreads] = useState(initialChats);
+  const [activeChatKey, setActiveChatKey] = useState(initialChats[0]?.sessionKey || '');
+  const [adminReply, setAdminReply] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
 
   // Employee form state
   const [empName, setEmpName] = useState('');
@@ -144,6 +156,22 @@ const AdminDashboardClient = ({
     updateClock();
     const timer = setInterval(updateClock, 1000);
     return () => clearInterval(timer);
+  }, []);
+
+  // Poll customer live chat threads every 5 seconds
+  useEffect(() => {
+    let active = true;
+    const pollChats = async () => {
+      const threads = await getAllChatThreads();
+      if (!active || !Array.isArray(threads)) return;
+      setChatThreads(threads);
+      setActiveChatKey((prev) => prev || threads[0]?.sessionKey || '');
+    };
+    const interval = setInterval(pollChats, 5000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
   }, []);
 
   const totalRevenue = sales.reduce((sum, s) => sum + Number(s.total ?? 0), 0);
@@ -527,6 +555,49 @@ const AdminDashboardClient = ({
     toast.info('Employee removed', `${emp.name} removed from shop staff.`);
   };
 
+  const handleOrderStatusChange = async (orderId, nextStatus) => {
+    const paymentStatus =
+      nextStatus === 'Confirmed' || nextStatus === 'Delivered' ? 'Verified' : undefined;
+    const res = await updateHomeDeliveryOrderStatus(orderId, nextStatus, paymentStatus);
+    if (!res.ok) {
+      toast.error('Order update failed', res.message);
+      return;
+    }
+    setOrders((prev) =>
+      prev.map((o) =>
+        o._id === orderId
+          ? { ...o, status: res.status, paymentStatus: res.paymentStatus || o.paymentStatus }
+          : o
+      )
+    );
+    toast.success('Order updated', `Status changed to ${nextStatus}`);
+  };
+
+  const handleSendAdminReply = async (e) => {
+    e.preventDefault();
+    if (!activeChatKey || !adminReply.trim()) return;
+    setSendingReply(true);
+    const res = await sendChatMessage({
+      sessionKey: activeChatKey,
+      senderName: user.name,
+      message: adminReply,
+      isAdminReply: true,
+    });
+    setSendingReply(false);
+    if (!res.ok) {
+      toast.error('Reply failed', res.message);
+      return;
+    }
+    setChatThreads((prev) =>
+      prev.map((t) =>
+        t.sessionKey === activeChatKey
+          ? { ...t, messages: [...t.messages, res.chat], lastMessageAt: res.chat.createdAt }
+          : t
+      )
+    );
+    setAdminReply('');
+  };
+
   const kpiCards = [
     {
       label: "TODAY'S SALES",
@@ -585,15 +656,14 @@ const AdminDashboardClient = ({
     { key: 'stocks', label: 'Product Stocks', target: 'sec-stocks', icon: FaCapsules },
     { key: 'expired', label: 'Expired & Expiring', target: 'sec-expired', icon: FaClock },
     { key: 'employees', label: 'Shop Employees', target: 'sec-employees', icon: FaUserTie },
+    { key: 'orders', label: 'Home Delivery Orders', target: 'sec-orders', icon: FaTruck },
+    { key: 'chats', label: 'Customer Live Chat', target: 'sec-chats', icon: FaComments },
     { key: 'invoices', label: 'Sold Invoices', target: 'sec-invoices', icon: FaReceipt },
     { key: 'users', label: 'User Management', target: 'sec-users', icon: FaUserShield },
   ];
 
   return (
-    <div className="min-h-[calc(100vh-64px)] admin-dark-bg text-white flex relative overflow-hidden">
-      {/* Ambient Pulsing Glow Orbs */}
-      <div className="pointer-events-none fixed -top-24 left-1/4 w-96 h-96 rounded-full bg-[#673DE6]/20 blur-3xl admin-pulse-orb" />
-      <div className="pointer-events-none fixed bottom-0 right-1/4 w-96 h-96 rounded-full bg-[#0D9488]/15 blur-3xl admin-pulse-orb" />
+    <div className="min-h-[calc(100vh-64px)] bg-[#0E0C1D] text-white flex relative">
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
         <div
@@ -751,7 +821,7 @@ const AdminDashboardClient = ({
           {/* Welcome Header Card */}
           <div
             id="sec-overview"
-            className="rounded-2xl bg-gradient-to-r from-[#1D1842] via-[#271F57] to-[#1D1842] border border-white/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg"
+            className="animate-card rounded-2xl bg-gradient-to-r from-[#1D1842] via-[#271F57] to-[#1D1842] border border-white/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg"
           >
             <div className="flex items-center gap-3.5">
               <span className="w-11 h-11 rounded-2xl bg-amber-400 text-[#131129] flex items-center justify-center shadow shrink-0">
@@ -776,12 +846,13 @@ const AdminDashboardClient = ({
 
           {/* Gradient KPI Cards Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {kpiCards.map((card) => {
+            {kpiCards.map((card, idx) => {
               const Icon = card.icon;
               return (
                 <div
                   key={card.label}
-                  className={`rounded-2xl bg-gradient-to-br ${card.gradient} p-4 border border-white/15 shadow-lg hover:-translate-y-0.5 hover:shadow-xl transition-all flex items-center justify-between`}
+                  style={{ animationDelay: `${idx * 65}ms` }}
+                  className={`animate-card rounded-2xl bg-gradient-to-br ${card.gradient} p-4 border border-white/10 shadow-md flex items-center justify-between hover:-translate-y-1 transition-transform duration-300`}
                 >
                   <div>
                     <p className="text-[11px] font-semibold tracking-wider text-white/80 uppercase">
@@ -803,11 +874,11 @@ const AdminDashboardClient = ({
           {/* External Medicine API Search & Import */}
           <div
             id="sec-api-import"
-            className="bg-gradient-to-br from-[#191538]/95 to-[#120F28]/95 backdrop-blur-md text-white rounded-2xl border border-white/10 p-6 shadow-xl"
+            className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-white/10 p-6 shadow-xl"
           >
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
               <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-xl bg-[#673DE6]/30 border border-[#8C85FF]/30 text-[#C4BFFF] flex items-center justify-center">
+                <span className="w-9 h-9 rounded-xl bg-[#673DE6]/25 text-[#A5B4FC] flex items-center justify-center">
                   <FaCloudDownloadAlt size={17} />
                 </span>
                 <div>
@@ -840,7 +911,7 @@ const AdminDashboardClient = ({
             </div>
 
             {apiError && (
-              <div className="rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-200 px-4 py-2 text-xs mb-3">
+              <div className="rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 px-4 py-2 text-xs mb-3">
                 {apiError}
               </div>
             )}
@@ -848,7 +919,7 @@ const AdminDashboardClient = ({
             {apiResults.length > 0 && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-[#C4BFFF]">
+                  <p className="text-xs font-semibold text-[#A5B4FC]">
                     Found {apiResults.length} medicine(s) from API
                   </p>
                   <button
@@ -861,8 +932,8 @@ const AdminDashboardClient = ({
                   </button>
                 </div>
                 <div className="overflow-x-auto max-h-64">
-                  <table className="table table-sm">
-                    <thead className="bg-[#1F1A40] text-[#C4BFFF]">
+                  <table className="table table-sm text-white/90">
+                    <thead className="bg-[#1F1B38] text-white/80">
                       <tr>
                         <th>Medicine</th>
                         <th>Company</th>
@@ -874,14 +945,14 @@ const AdminDashboardClient = ({
                     </thead>
                     <tbody>
                       {apiResults.map((item, idx) => (
-                        <tr key={`${item.name}-${idx}`} className="hover:bg-white/5 border-white/10">
+                        <tr key={`${item.name}-${idx}`} className="border-white/10 hover:bg-white/5">
                           <td className="font-semibold text-white">{item.name}</td>
                           <td className="text-xs text-white/75">{item.companyName || '-'}</td>
                           <td className="text-xs text-white/60">{item.genericName || '-'}</td>
-                          <td className="text-xs text-white/80">
+                          <td className="text-xs text-white/75">
                             {item.category} {item.mg ? `• ${item.mg}` : ''}
                           </td>
-                          <td className="font-semibold text-amber-300">৳{item.price}</td>
+                          <td className="font-semibold text-[#A5B4FC]">৳{item.price}</td>
                           <td className="text-right space-x-1 whitespace-nowrap">
                             <button
                               type="button"
@@ -910,11 +981,11 @@ const AdminDashboardClient = ({
           {/* Add / Edit Medicine Form */}
           <div
             id="sec-add-medicine"
-            className="bg-gradient-to-br from-[#191538]/95 to-[#120F28]/95 backdrop-blur-md text-white rounded-2xl border border-white/10 p-6 shadow-xl"
+            className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-white/10 p-6 shadow-xl"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div className="flex items-center gap-2">
-                <span className="w-8 h-8 rounded-lg bg-[#673DE6]/30 border border-[#8C85FF]/30 text-[#C4BFFF] flex items-center justify-center">
+                <span className="w-8 h-8 rounded-lg bg-[#673DE6]/25 text-[#A5B4FC] flex items-center justify-center">
                   {editingId ? <FaEdit size={15} /> : <FaBoxOpen size={15} />}
                 </span>
                 <h2 className="text-lg font-bold text-white">
@@ -937,7 +1008,7 @@ const AdminDashboardClient = ({
                   <button
                     type="button"
                     onClick={handleCancelEdit}
-                    className="btn btn-sm btn-ghost text-white/70"
+                    className="btn btn-sm btn-ghost text-white/60 hover:text-white"
                   >
                     Cancel Edit
                   </button>
@@ -946,7 +1017,7 @@ const AdminDashboardClient = ({
             </div>
 
             {statusMsg && (
-              <div className="rounded-xl bg-[#673DE6]/20 border border-[#8C85FF]/30 text-[#C4BFFF] px-4 py-2.5 text-sm mb-4">
+              <div className="rounded-xl bg-[#673DE6]/20 border border-[#8C85FF]/30 text-[#C4B5FD] px-4 py-2.5 text-sm mb-4">
                 {statusMsg}
               </div>
             )}
@@ -986,7 +1057,7 @@ const AdminDashboardClient = ({
                       setAddingCompany(false);
                       setNewCompany('');
                     }}
-                    className="btn btn-ghost rounded-xl px-2 text-white/70"
+                    className="btn btn-ghost rounded-xl px-2 text-white/60"
                   >
                     ✕
                   </button>
@@ -1010,7 +1081,7 @@ const AdminDashboardClient = ({
                     type="button"
                     onClick={() => setAddingCompany(true)}
                     title="Create New Company"
-                    className="btn bg-[#673DE6]/30 hover:bg-[#673DE6] text-[#C4BFFF] hover:text-white border border-[#8C85FF]/30 rounded-xl px-3 shrink-0 font-semibold"
+                    className="btn bg-[#673DE6]/20 hover:bg-[#673DE6] text-[#C4B5FD] hover:text-white border border-white/15 rounded-xl px-3 shrink-0 font-semibold"
                   >
                     + New
                   </button>
@@ -1046,7 +1117,7 @@ const AdminDashboardClient = ({
                       setAddingCategory(false);
                       setNewCategory('');
                     }}
-                    className="btn btn-ghost rounded-xl px-2 text-white/70"
+                    className="btn btn-ghost rounded-xl px-2 text-white/60"
                   >
                     ✕
                   </button>
@@ -1069,7 +1140,7 @@ const AdminDashboardClient = ({
                     type="button"
                     onClick={() => setAddingCategory(true)}
                     title="Create New Category"
-                    className="btn bg-[#673DE6]/30 hover:bg-[#673DE6] text-[#C4BFFF] hover:text-white border border-[#8C85FF]/30 rounded-xl px-3 shrink-0 font-semibold"
+                    className="btn bg-[#673DE6]/20 hover:bg-[#673DE6] text-[#C4B5FD] hover:text-white border border-white/15 rounded-xl px-3 shrink-0 font-semibold"
                   >
                     + New
                   </button>
@@ -1122,7 +1193,7 @@ const AdminDashboardClient = ({
               <button
                 type="submit"
                 disabled={saving}
-                className="btn bg-gradient-to-r from-[#673DE6] to-[#8C85FF] hover:from-[#5025D1] hover:to-[#673DE6] text-white border-none rounded-xl font-semibold shadow-md"
+                className="btn bg-gradient-to-r from-[#5025D1] to-[#673DE6] hover:from-[#673DE6] hover:to-[#8C85FF] text-white border-none rounded-xl font-semibold shadow-md"
               >
                 {editingId ? <FaEdit size={13} /> : <FaPlus size={13} />}
                 {saving ? 'Saving...' : editingId ? 'Update Medicine' : 'Add Medicine'}
@@ -1133,11 +1204,11 @@ const AdminDashboardClient = ({
           {/* Stock Management Table */}
           <div
             id="sec-stocks"
-            className="bg-gradient-to-br from-[#191538]/95 to-[#120F28]/95 backdrop-blur-md text-white rounded-2xl border border-white/10 p-5 shadow-xl"
+            className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-white/10 p-5 shadow-xl"
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
               <h2 className="text-lg font-bold text-white">
-                Stock &amp; Medicine Management ({filteredMedicines.length.toLocaleString()})
+                Stock &amp; Medicine Management ({filteredMedicines.length})
               </h2>
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <select
@@ -1163,8 +1234,8 @@ const AdminDashboardClient = ({
             </div>
 
             <div className="overflow-x-auto max-h-[420px]">
-              <table className="table table-sm">
-                <thead className="text-[#C4BFFF] bg-[#1F1A40]">
+              <table className="table table-sm text-white/90">
+                <thead className="text-white/80 bg-[#1F1B38]">
                   <tr>
                     <th>Medicine</th>
                     <th>Company</th>
@@ -1184,27 +1255,27 @@ const AdminDashboardClient = ({
                     </tr>
                   ) : (
                     filteredMedicines.slice(0, 100).map((med) => (
-                      <tr key={med._id} className="hover:bg-white/5 border-white/10">
+                      <tr key={med._id} className="border-white/10 hover:bg-white/5">
                         <td>
                           <div className="font-semibold text-white">
                             {med.name || med.title}
                           </div>
-                          <div className="text-xs text-white/60">{med.genericName || '-'}</div>
+                          <div className="text-xs text-white/55">{med.genericName || '-'}</div>
                         </td>
-                        <td className="text-sm text-white/80">{med.companyName || '-'}</td>
+                        <td className="text-sm text-white/75">{med.companyName || '-'}</td>
                         <td>
-                          <span className="badge badge-sm bg-[#673DE6]/35 text-[#C4BFFF] border-none mr-1">
+                          <span className="badge badge-sm bg-[#673DE6]/30 text-[#C4B5FD] border-none mr-1">
                             {med.category || 'Tablet'}
                           </span>
                           {med.mg && <span className="text-xs text-white/60">{med.mg}</span>}
                         </td>
-                        <td className="font-semibold text-amber-300">৳{Number(med.price ?? 0)}</td>
+                        <td className="font-semibold text-[#A5B4FC]">৳{Number(med.price ?? 0)}</td>
                         <td>
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => handleStockStep(med, -1)}
-                              className="btn btn-xs bg-white/10 text-white border-white/15 hover:bg-white/20"
+                              className="btn btn-xs bg-[#0E0C1D] text-white border-white/15 hover:border-[#8C85FF]"
                             >
                               -
                             </button>
@@ -1221,7 +1292,7 @@ const AdminDashboardClient = ({
                               type="button"
                               onClick={() => handleStockStep(med, 10)}
                               title="Add 10 to stock"
-                              className="btn btn-xs bg-white/10 text-white border-white/15 hover:bg-white/20"
+                              className="btn btn-xs bg-[#0E0C1D] text-white border-white/15 hover:border-[#8C85FF]"
                             >
                               +10
                             </button>
@@ -1237,36 +1308,36 @@ const AdminDashboardClient = ({
                               soon.setDate(today.getDate() + 30);
                               if (exp < today) {
                                 return (
-                                  <span className="badge badge-xs bg-red-500/25 text-red-300 border-none font-semibold">
+                                  <span className="badge badge-xs bg-rose-500/20 text-rose-300 border-none font-semibold">
                                     Expired ({med.expiryDate})
                                   </span>
                                 );
                               }
                               if (exp <= soon) {
                                 return (
-                                  <span className="badge badge-xs bg-amber-500/25 text-amber-300 border-none font-semibold">
+                                  <span className="badge badge-xs bg-amber-500/20 text-amber-300 border-none font-semibold">
                                     Soon ({med.expiryDate})
                                   </span>
                                 );
                               }
-                              return <span className="text-white/70">{med.expiryDate}</span>;
+                              return <span className="text-white/65">{med.expiryDate}</span>;
                             })()
                           ) : (
-                            <span className="text-white/40">-</span>
+                            <span className="text-white/45">-</span>
                           )}
                         </td>
                         <td className="text-right space-x-1">
                           <button
                             type="button"
                             onClick={() => handleStartEdit(med)}
-                            className="btn btn-ghost btn-xs text-[#C4BFFF] hover:bg-white/10"
+                            className="btn btn-ghost btn-xs text-[#A5B4FC] hover:bg-white/10"
                           >
                             Edit
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteMedicine(med._id)}
-                            className="btn btn-ghost btn-xs text-red-400 hover:bg-red-500/15"
+                            className="btn btn-ghost btn-xs text-rose-400 hover:bg-rose-500/15"
                           >
                             Delete
                           </button>
@@ -1282,11 +1353,11 @@ const AdminDashboardClient = ({
           {/* Dedicated Expired & Expiring Medicines Section */}
           <div
             id="sec-expired"
-            className="bg-gradient-to-br from-[#2B1226]/95 via-[#191538]/95 to-[#120F28]/95 backdrop-blur-md text-white rounded-2xl border border-red-400/25 p-5 shadow-xl"
+            className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-rose-500/30 p-5 shadow-xl"
           >
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
               <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-xl bg-red-500/20 border border-red-400/30 text-red-300 flex items-center justify-center">
+                <span className="w-9 h-9 rounded-xl bg-rose-500/20 text-rose-300 flex items-center justify-center">
                   <FaClock size={16} />
                 </span>
                 <div>
@@ -1306,7 +1377,7 @@ const AdminDashboardClient = ({
                   className={`btn btn-xs rounded-lg border-none ${
                     expiryTab === 'all'
                       ? 'bg-[#673DE6] text-white'
-                      : 'bg-white/10 text-white/80'
+                      : 'bg-white/10 text-white/80 hover:bg-white/15'
                   }`}
                 >
                   All ({expiredMedicines.length + expiringSoonMedicines.length})
@@ -1316,8 +1387,8 @@ const AdminDashboardClient = ({
                   onClick={() => setExpiryTab('expired')}
                   className={`btn btn-xs rounded-lg border-none ${
                     expiryTab === 'expired'
-                      ? 'bg-red-600 text-white'
-                      : 'bg-red-500/20 text-red-300'
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-rose-500/20 text-rose-300'
                   }`}
                 >
                   Expired ({expiredMedicines.length})
@@ -1327,7 +1398,7 @@ const AdminDashboardClient = ({
                   onClick={() => setExpiryTab('soon')}
                   className={`btn btn-xs rounded-lg border-none ${
                     expiryTab === 'soon'
-                      ? 'bg-amber-500 text-[#131129]'
+                      ? 'bg-amber-500 text-white'
                       : 'bg-amber-500/20 text-amber-300'
                   }`}
                 >
@@ -1337,8 +1408,8 @@ const AdminDashboardClient = ({
             </div>
 
             <div className="overflow-x-auto max-h-72">
-              <table className="table table-sm">
-                <thead className="text-[#C4BFFF] bg-[#1F1A40]">
+              <table className="table table-sm text-white/90">
+                <thead className="text-white/80 bg-[#1F1B38]">
                   <tr>
                     <th>Medicine</th>
                     <th>Company</th>
@@ -1357,22 +1428,22 @@ const AdminDashboardClient = ({
                     </tr>
                   ) : (
                     expiryAlerts.map((med) => (
-                      <tr key={`exp-${med._id}`} className="hover:bg-white/5 border-white/10">
+                      <tr key={`exp-${med._id}`} className="border-white/10 hover:bg-rose-500/10">
                         <td>
                           <div className="font-semibold text-white">
                             {med.name || med.title} {med.mg ? `(${med.mg})` : ''}
                           </div>
-                          <div className="text-xs text-white/60">{med.genericName || '-'}</div>
+                          <div className="text-xs text-white/55">{med.genericName || '-'}</div>
                         </td>
-                        <td className="text-xs text-white/80">{med.companyName || '-'}</td>
+                        <td className="text-xs text-white/75">{med.companyName || '-'}</td>
                         <td className="font-semibold text-white">{med.stock ?? 0}</td>
-                        <td className="text-xs font-semibold text-amber-300">{med.expiryDate}</td>
+                        <td className="text-xs font-semibold text-[#A5B4FC]">{med.expiryDate}</td>
                         <td>
                           <span
                             className={`badge badge-sm border-none font-semibold ${
                               med.expiryStatus === 'expired'
-                                ? 'bg-red-500/25 text-red-300'
-                                : 'bg-amber-500/25 text-amber-300'
+                                ? 'bg-rose-500/20 text-rose-300'
+                                : 'bg-amber-500/20 text-amber-300'
                             }`}
                           >
                             {med.expiryStatus === 'expired' ? 'Expired' : 'Expiring Soon'}
@@ -1382,14 +1453,14 @@ const AdminDashboardClient = ({
                           <button
                             type="button"
                             onClick={() => handleStartEdit(med)}
-                            className="btn btn-ghost btn-xs text-[#C4BFFF] hover:bg-white/10"
+                            className="btn btn-ghost btn-xs text-[#A5B4FC] hover:bg-white/10"
                           >
                             Edit Expiry
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteMedicine(med._id)}
-                            className="btn btn-ghost btn-xs text-red-400 hover:bg-red-500/15"
+                            className="btn btn-ghost btn-xs text-rose-400 hover:bg-rose-500/15"
                           >
                             Delete
                           </button>
@@ -1405,7 +1476,7 @@ const AdminDashboardClient = ({
           {/* Shop Employees (No Login Needed) */}
           <div
             id="sec-employees"
-            className="bg-gradient-to-br from-[#191538]/95 to-[#120F28]/95 backdrop-blur-md text-white rounded-2xl border border-white/10 p-5 shadow-xl"
+            className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-white/10 p-5 shadow-xl"
           >
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
               <div>
@@ -1419,7 +1490,7 @@ const AdminDashboardClient = ({
               <form onSubmit={handleAddEmployee} className="flex flex-wrap items-center gap-2">
                 <label
                   title="Upload Employee Photo"
-                  className="inline-flex items-center gap-1.5 cursor-pointer bg-white/10 hover:bg-white/20 border border-white/15 rounded-lg px-2 py-1 text-xs font-medium text-white"
+                  className="inline-flex items-center gap-1.5 cursor-pointer bg-[#1F1B38] hover:bg-white/15 border border-white/15 rounded-lg px-2 py-1 text-xs font-medium text-white"
                 >
                   <AvatarCircle name={empName || 'E'} image={empImage} size="xs" />
                   <span>Photo</span>
@@ -1457,7 +1528,7 @@ const AdminDashboardClient = ({
                   <button
                     type="button"
                     onClick={handleCancelEditEmp}
-                    className="btn btn-sm btn-ghost text-white/70"
+                    className="btn btn-sm btn-ghost text-white/60 hover:text-white"
                   >
                     Cancel
                   </button>
@@ -1466,8 +1537,8 @@ const AdminDashboardClient = ({
             </div>
 
             <div className="overflow-x-auto">
-              <table className="table table-sm">
-                <thead className="text-[#C4BFFF] bg-[#1F1A40]">
+              <table className="table table-sm text-white/90">
+                <thead className="text-white/80 bg-[#1F1B38]">
                   <tr>
                     <th>Employee Name</th>
                     <th>Phone</th>
@@ -1483,26 +1554,26 @@ const AdminDashboardClient = ({
                     </tr>
                   ) : (
                     employees.map((emp) => (
-                      <tr key={emp._id} className="hover:bg-white/5 border-white/10">
+                      <tr key={emp._id} className="border-white/10 hover:bg-white/5">
                         <td>
                           <div className="flex items-center gap-2.5">
                             <AvatarCircle name={emp.name} image={emp.image} size="sm" />
                             <span className="font-semibold text-white">{emp.name}</span>
                           </div>
                         </td>
-                        <td className="text-xs text-white/60">{emp.phone || '-'}</td>
+                        <td className="text-xs text-white/65">{emp.phone || '-'}</td>
                         <td className="text-right space-x-1">
                           <button
                             type="button"
                             onClick={() => handleStartEditEmp(emp)}
-                            className="btn btn-ghost btn-xs text-[#C4BFFF] hover:bg-white/10"
+                            className="btn btn-ghost btn-xs text-[#A5B4FC] hover:bg-white/10"
                           >
                             Edit
                           </button>
                           <button
                             type="button"
                             onClick={() => handleRemoveShopEmployee(emp)}
-                            className="btn btn-ghost btn-xs text-red-400 hover:bg-red-500/15"
+                            className="btn btn-ghost btn-xs text-rose-400 hover:bg-rose-500/15"
                           >
                             Remove
                           </button>
@@ -1519,7 +1590,7 @@ const AdminDashboardClient = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div
               id="sec-users"
-              className="bg-gradient-to-br from-[#191538]/95 to-[#120F28]/95 backdrop-blur-md text-white rounded-2xl border border-white/10 p-5 shadow-xl"
+              className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-white/10 p-5 shadow-xl"
             >
               <div className="flex items-center justify-between mb-3">
                 <h2 className="text-lg font-bold text-white">
@@ -1527,8 +1598,8 @@ const AdminDashboardClient = ({
                 </h2>
               </div>
               <div className="overflow-x-auto max-h-72">
-                <table className="table table-sm">
-                  <thead className="text-[#C4BFFF] bg-[#1F1A40]">
+                <table className="table table-sm text-white/90">
+                  <thead className="text-white/80 bg-[#1F1B38]">
                     <tr>
                       <th>User</th>
                       <th>Role</th>
@@ -1547,13 +1618,13 @@ const AdminDashboardClient = ({
                         const isSelf = u._id === user.id;
                         const isAdmin = u.role === 'admin';
                         return (
-                          <tr key={u._id} className="hover:bg-white/5 border-white/10">
+                          <tr key={u._id} className="border-white/10 hover:bg-white/5">
                             <td>
                               <div className="flex items-center gap-2.5">
                                 <AvatarCircle name={u.name} image={u.image} size="sm" />
                                 <div>
                                   <div className="font-semibold text-white">{u.name}</div>
-                                  <div className="text-xs text-white/60">{u.email}</div>
+                                  <div className="text-xs text-white/55">{u.email}</div>
                                 </div>
                               </div>
                             </td>
@@ -1562,7 +1633,7 @@ const AdminDashboardClient = ({
                                 className={`badge badge-sm border-none font-semibold uppercase ${
                                   isAdmin
                                     ? 'bg-[#673DE6] text-white'
-                                    : 'bg-white/10 text-[#C4BFFF]'
+                                    : 'bg-white/10 text-white/80'
                                 }`}
                               >
                                 {u.role || 'user'}
@@ -1574,20 +1645,20 @@ const AdminDashboardClient = ({
                                   <button
                                     type="button"
                                     onClick={() => handleToggleRole(u)}
-                                    className="btn btn-ghost btn-xs text-[#C4BFFF] hover:bg-white/10"
+                                    className="btn btn-ghost btn-xs text-[#A5B4FC] hover:bg-white/10"
                                   >
                                     {isAdmin ? 'Make User' : 'Make Admin'}
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => handleRemoveUser(u)}
-                                    className="btn btn-ghost btn-xs text-red-400 hover:bg-red-500/15"
+                                    className="btn btn-ghost btn-xs text-rose-400 hover:bg-rose-500/15"
                                   >
                                     Remove
                                   </button>
                                 </>
                               ) : (
-                                <span className="text-xs text-white/50 italic">You</span>
+                                <span className="text-xs text-white/45 italic">You</span>
                               )}
                             </td>
                           </tr>
@@ -1601,7 +1672,7 @@ const AdminDashboardClient = ({
 
             <div
               id="sec-invoices"
-              className="bg-gradient-to-br from-[#191538]/95 to-[#120F28]/95 backdrop-blur-md text-white rounded-2xl border border-white/10 p-5 shadow-xl"
+              className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-white/10 p-5 shadow-xl"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                 <h2 className="text-lg font-bold text-white">All Shop POS Invoices</h2>
@@ -1624,8 +1695,8 @@ const AdminDashboardClient = ({
                 </select>
               </div>
               <div className="overflow-x-auto max-h-72">
-                <table className="table table-sm">
-                  <thead className="text-[#C4BFFF] bg-[#1F1A40]">
+                <table className="table table-sm text-white/90">
+                  <thead className="text-white/80 bg-[#1F1B38]">
                     <tr>
                       <th>Invoice</th>
                       <th>Cashier</th>
@@ -1645,11 +1716,11 @@ const AdminDashboardClient = ({
                       sales
                         .filter((s) => selectedCashier === 'All' || s.cashierId === selectedCashier)
                         .map((sale) => (
-                          <tr key={sale._id} className="hover:bg-white/5 border-white/10">
+                          <tr key={sale._id} className="border-white/10 hover:bg-white/5">
                             <td className="font-semibold text-white">{sale.invoiceNo}</td>
                             <td className="text-xs text-white/75">{sale.cashierName || '-'}</td>
                             <td className="text-xs text-white/60">{sale.customerName}</td>
-                            <td className="text-right font-bold text-amber-300">
+                            <td className="text-right font-bold text-[#A5B4FC]">
                               ৳{Number(sale.total ?? 0).toFixed(2)}
                             </td>
                           </tr>
@@ -1658,6 +1729,206 @@ const AdminDashboardClient = ({
                   </tbody>
                 </table>
               </div>
+            </div>
+          </div>
+
+          {/* Home Delivery Orders & Customer Live Chat */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div
+              id="sec-orders"
+              className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-white/10 p-5 shadow-xl"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <span className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-300 flex items-center justify-center">
+                    <FaTruck size={14} />
+                  </span>
+                  <div>
+                    <h2 className="text-lg font-bold text-white">
+                      Home Delivery Orders ({orders.length})
+                    </h2>
+                    <p className="text-[11px] text-white/60">
+                      bKash, Nagad, Upay &amp; Card online orders
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto max-h-80">
+                <table className="table table-sm text-white/90">
+                  <thead className="text-white/80 bg-[#1F1B38]">
+                    <tr>
+                      <th>Order / Customer</th>
+                      <th>Payment</th>
+                      <th>Total</th>
+                      <th className="text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {orders.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="text-center text-white/50 py-6">
+                          No home delivery orders yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      orders.map((ord) => (
+                        <tr key={ord._id} className="border-white/10 hover:bg-white/5">
+                          <td>
+                            <div className="font-bold text-[#A5B4FC]">{ord.orderNo}</div>
+                            <div className="text-xs font-semibold text-white">
+                              {ord.customerName} ({ord.phone})
+                            </div>
+                            <div className="text-[11px] text-white/55 truncate max-w-[180px]">
+                              {ord.address}
+                            </div>
+                          </td>
+                          <td className="text-xs">
+                            <span className="badge badge-xs bg-[#673DE6]/30 text-[#C4B5FD] border-none font-semibold">
+                              {ord.paymentMethod}
+                            </span>
+                            <div className="text-[10px] text-white/60 mt-1">
+                              {ord.paymentInfo?.transactionId
+                                ? `Trx: ${ord.paymentInfo.transactionId}`
+                                : ord.paymentInfo?.cardLast4
+                                  ? `${ord.paymentInfo.cardBrand} ****${ord.paymentInfo.cardLast4}`
+                                  : '-'}
+                            </div>
+                          </td>
+                          <td className="font-bold text-emerald-300">৳{ord.total}</td>
+                          <td className="text-right">
+                            <select
+                              value={ord.status}
+                              onChange={(e) => handleOrderStatusChange(ord._id, e.target.value)}
+                              className="select select-bordered select-xs bg-[#0E0C1D] border-white/15 text-white rounded-lg"
+                            >
+                              <option value="Pending">Pending</option>
+                              <option value="Confirmed">Confirmed</option>
+                              <option value="Out for Delivery">Out for Delivery</option>
+                              <option value="Delivered">Delivered</option>
+                              <option value="Cancelled">Cancelled</option>
+                            </select>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Customer Live Chat */}
+            <div
+              id="sec-chats"
+              className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-white/10 p-5 shadow-xl flex flex-col justify-between"
+            >
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                    <span className="w-8 h-8 rounded-lg bg-[#673DE6]/25 text-[#A5B4FC] flex items-center justify-center">
+                      <FaComments size={14} />
+                    </span>
+                    <div>
+                      <h2 className="text-lg font-bold text-white">
+                        Customer Live Chat ({chatThreads.length})
+                      </h2>
+                      <p className="text-[11px] text-white/60">
+                        Reply directly to customer inquiries
+                      </p>
+                    </div>
+                  </div>
+                  {chatThreads.length > 0 && (
+                    <select
+                      value={activeChatKey}
+                      onChange={(e) => setActiveChatKey(e.target.value)}
+                      className="select select-bordered select-xs bg-[#0E0C1D] border-white/15 text-white rounded-lg max-w-[160px]"
+                    >
+                      {chatThreads.map((t) => (
+                        <option key={t.sessionKey} value={t.sessionKey}>
+                          {t.customerName} {t.customerPhone ? `(${t.customerPhone})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <div className="h-56 overflow-y-auto bg-[#0E0C1D] border border-white/10 rounded-xl p-3 space-y-2 mb-3">
+                  {(() => {
+                    const activeThread = chatThreads.find((t) => t.sessionKey === activeChatKey);
+                    if (!activeThread) {
+                      return (
+                        <p className="text-xs text-white/50 text-center py-16">
+                          No customer live chat messages yet.
+                        </p>
+                      );
+                    }
+                    return (
+                      <>
+                        <div className="rounded-lg bg-[#1F1B38] border border-white/10 px-3 py-2 text-[11px] text-white/80 flex flex-wrap items-center justify-between gap-2 mb-2">
+                          <span>
+                            <strong className="text-[#C4B5FD]">Customer:</strong>{' '}
+                            {activeThread.customerName}
+                            {activeThread.customerPhone ? ` • ${activeThread.customerPhone}` : ''}
+                          </span>
+                          {activeThread.customerAddress && (
+                            <span className="text-white/60">
+                              Address: {activeThread.customerAddress}
+                            </span>
+                          )}
+                        </div>
+                        {activeThread.messages.length === 0 ? (
+                          <p className="text-xs text-white/50 text-center py-10">
+                            Customer joined live chat. Send a greeting below!
+                          </p>
+                        ) : (
+                          activeThread.messages.map((m) => {
+                            const isAdmin = m.senderRole === 'admin';
+                            return (
+                              <div
+                                key={m._id}
+                                className={`flex flex-col ${isAdmin ? 'items-end' : 'items-start'}`}
+                              >
+                                <div
+                                  className={`max-w-[85%] rounded-xl px-3 py-1.5 text-xs ${
+                                    isAdmin
+                                      ? 'bg-[#673DE6] text-white'
+                                      : 'bg-[#1F1B38] text-white border border-white/10'
+                                  }`}
+                                >
+                                  <p className="text-[10px] opacity-75 font-semibold">
+                                    {isAdmin ? 'You (Admin)' : m.senderName}
+                                  </p>
+                                  <p>{m.message}</p>
+                                </div>
+                              </div>
+                            );
+                          })
+                        )}
+                      </>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              {chatThreads.length > 0 && (
+                <form onSubmit={handleSendAdminReply} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={adminReply}
+                    onChange={(e) => setAdminReply(e.target.value)}
+                    placeholder="Write reply to customer..."
+                    className="input input-bordered input-sm flex-1 bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 rounded-xl"
+                  />
+                  <button
+                    type="submit"
+                    disabled={sendingReply || !adminReply.trim()}
+                    className="btn btn-sm bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-xl"
+                  >
+                    <FaPaperPlane size={12} />
+                    Reply
+                  </button>
+                </form>
+              )}
             </div>
           </div>
         </div>

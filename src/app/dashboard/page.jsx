@@ -3,7 +3,9 @@ import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
 import { getAllUsers } from '@/actions/server/auth';
+import { getAllChatThreads } from '@/actions/server/chat';
 import { getShopEmployees } from '@/actions/server/employee';
+import { getHomeDeliveryOrders } from '@/actions/server/order';
 import { getProduct } from '@/actions/server/product';
 import { getAllSales, getMySales } from '@/actions/server/sale';
 import AdminDashboardClient from '@/components/AdminDashboardClient';
@@ -20,11 +22,13 @@ async function DashboardContent({ searchParams }) {
   const forceUserView = resolvedParams?.view === 'user';
 
   if (session.user.role === 'admin' && !forceUserView) {
-    const [medicines, sales, users, employees] = await Promise.all([
+    const [medicines, sales, users, employees, orders, chatThreads] = await Promise.all([
       getProduct(),
       getAllSales(),
       getAllUsers(),
       getShopEmployees(),
+      getHomeDeliveryOrders(),
+      getAllChatThreads(),
     ]);
 
     return (
@@ -34,6 +38,8 @@ async function DashboardContent({ searchParams }) {
         initialSales={sales || []}
         initialUsers={users || []}
         initialEmployees={employees || []}
+        initialOrders={orders || []}
+        initialChats={chatThreads || []}
       />
     );
   }

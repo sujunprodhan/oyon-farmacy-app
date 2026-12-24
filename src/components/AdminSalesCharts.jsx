@@ -7,6 +7,7 @@ import AvatarCircle from '@/components/ui/AvatarCircle';
 const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
   const [empRange, setEmpRange] = useState('all');
 
+  // Last 7 Days data for the dark glowing bar chart & daily list
   const lastSevenDays = useMemo(() => {
     const now = new Date();
     const days = [];
@@ -37,6 +38,7 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
   const sevenDayTotal = lastSevenDays.reduce((sum, d) => sum + d.total, 0);
   const maxSevenDay = Math.max(1, ...lastSevenDays.map((d) => d.total));
 
+  // Payment method breakdown
   const paymentBreakdown = useMemo(() => {
     const methods = { Cash: 0, Card: 0, 'bKash / Nagad': 0 };
     let grandTotal = 0;
@@ -48,30 +50,21 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
       grandTotal += amount;
     });
 
-    const styles = {
-      Cash: {
-        card: 'from-[#4C2AC2]/50 to-[#2F1C6A]/60 border-[#8C85FF]/30',
-        bar: 'bg-gradient-to-r from-[#8C85FF] to-[#C4BFFF]',
-      },
-      Card: {
-        card: 'from-[#0D9488]/45 to-[#115E59]/60 border-emerald-400/30',
-        bar: 'bg-gradient-to-r from-emerald-400 to-teal-200',
-      },
-      'bKash / Nagad': {
-        card: 'from-[#1D4ED8]/45 to-[#1E3A8A]/60 border-blue-400/30',
-        bar: 'bg-gradient-to-r from-sky-400 to-indigo-300',
-      },
+    const colors = {
+      Cash: 'bg-[#673DE6]',
+      Card: 'bg-[#00B090]',
+      'bKash / Nagad': 'bg-[#8C85FF]',
     };
 
     return Object.entries(methods).map(([name, amount]) => ({
       name,
       amount,
       percent: grandTotal > 0 ? Math.round((amount / grandTotal) * 100) : 0,
-      cardStyle: styles[name]?.card || styles.Cash.card,
-      barColor: styles[name]?.bar || styles.Cash.bar,
+      barColor: colors[name] || 'bg-[#673DE6]',
     }));
   }, [sales]);
 
+  // Employee sales comparison
   const employeePerformance = useMemo(() => {
     const now = new Date();
     const todayKey = now.toISOString().slice(0, 10);
@@ -144,10 +137,10 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
       {/* Left (2 cols): Employee Performance & Payment Breakdown */}
       <div className="xl:col-span-2 space-y-6">
-        <div className="rounded-2xl bg-gradient-to-br from-[#191538]/95 to-[#120F28]/95 backdrop-blur-md border border-white/10 p-6 shadow-xl text-white">
+        <div className="bg-[#17142B]/95 backdrop-blur-sm rounded-2xl border border-white/10 p-6 shadow-xl animate-card">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
             <div className="flex items-center gap-2.5">
-              <span className="w-9 h-9 rounded-xl bg-[#673DE6]/30 border border-[#8C85FF]/30 text-[#C4BFFF] flex items-center justify-center">
+              <span className="w-9 h-9 rounded-xl bg-[#673DE6]/25 text-[#A5B4FC] flex items-center justify-center">
                 <FaUserTie size={16} />
               </span>
               <div>
@@ -170,31 +163,26 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
           </div>
 
           {employeePerformance.length === 0 ? (
-            <p className="text-sm text-white/60 text-center py-6">No staff sales data yet.</p>
+            <p className="text-sm text-white/55 text-center py-6">No staff sales data yet.</p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {employeePerformance.map((emp) => (
                 <div
                   key={emp.id}
-                  className="rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 hover:border-[#8C85FF]/50 transition-all p-4 space-y-2.5"
+                  className="rounded-xl border border-white/10 bg-[#1F1B38] p-4 space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <AvatarCircle
-                        name={emp.name}
-                        image={emp.image}
-                        size="md"
-                        className="border border-white/25"
-                      />
+                      <AvatarCircle name={emp.name} image={emp.image} size="md" />
                       <div className="min-w-0">
                         <p className="font-bold text-white truncate">{emp.name}</p>
-                        <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded bg-[#673DE6]/35 border border-[#8C85FF]/30 text-[#C4BFFF]">
+                        <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded bg-[#673DE6]/30 border border-[#8C85FF]/30 text-[#C4B5FD]">
                           {emp.role}
                         </span>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <p className="text-lg font-extrabold text-amber-300">
+                      <p className="text-lg font-extrabold text-[#A5B4FC]">
                         ৳{emp.total.toFixed(0)}
                       </p>
                       <p className="text-[11px] text-white/60">{emp.count} invoices</p>
@@ -205,7 +193,7 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
                     <div className="w-full h-2.5 rounded-full bg-[#0E0C1D] overflow-hidden border border-white/10">
                       <div
                         style={{ width: `${emp.barPct}%` }}
-                        className="h-full rounded-full bg-gradient-to-r from-[#673DE6] via-[#8C85FF] to-amber-300 transition-all duration-300"
+                        className="h-full rounded-full bg-gradient-to-r from-[#673DE6] to-[#8C85FF] transition-all duration-300"
                       />
                     </div>
                     <p className="text-[11px] text-right font-medium text-white/60">
@@ -219,7 +207,7 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
         </div>
 
         {/* Payment Breakdown Card */}
-        <div className="rounded-2xl bg-gradient-to-br from-[#191538]/95 to-[#120F28]/95 backdrop-blur-md border border-white/10 p-6 shadow-xl text-white">
+        <div className="bg-[#17142B]/95 backdrop-blur-sm rounded-2xl border border-white/10 p-6 shadow-xl animate-card">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-lg font-bold text-white">Sales by Payment Method</h2>
@@ -231,14 +219,14 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
             {paymentBreakdown.map((item) => (
               <div
                 key={item.name}
-                className={`rounded-xl border bg-gradient-to-br ${item.cardStyle} p-4 space-y-2 shadow-md`}
+                className="rounded-xl border border-white/10 bg-[#1F1B38] p-4 space-y-2"
               >
                 <div className="flex items-center justify-between text-sm">
-                  <span className="font-semibold text-white/90">{item.name}</span>
-                  <span className="text-xs font-bold text-amber-300">{item.percent}%</span>
+                  <span className="font-semibold text-white">{item.name}</span>
+                  <span className="text-xs font-bold text-[#A5B4FC]">{item.percent}%</span>
                 </div>
                 <p className="text-xl font-extrabold text-white">৳{item.amount.toFixed(0)}</p>
-                <div className="w-full h-2 rounded-full bg-black/30 overflow-hidden">
+                <div className="w-full h-2 rounded-full bg-[#0E0C1D] overflow-hidden">
                   <div
                     style={{ width: `${item.percent}%` }}
                     className={`h-full rounded-full ${item.barColor} transition-all duration-300`}
@@ -251,7 +239,7 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
       </div>
 
       {/* Right (1 col): Dark Maroon/Violet "Last Seven Days Report" Card */}
-      <div className="rounded-2xl overflow-hidden shadow-xl border border-white/10 bg-[#15112B]/95 backdrop-blur-md flex flex-col text-white">
+      <div className="rounded-2xl overflow-hidden shadow-xl border border-white/10 bg-[#17142B] flex flex-col animate-card">
         <div className="bg-gradient-to-br from-[#3A112C] via-[#221238] to-[#131129] text-white p-5">
           <div className="flex items-center justify-between mb-3">
             <span className="inline-flex items-center gap-2 text-sm font-bold">
@@ -270,6 +258,7 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
             </p>
           </div>
 
+          {/* Glowing Bars */}
           <div className="h-44 flex items-end justify-between gap-2 pt-6 pb-2 border-b border-white/10">
             {lastSevenDays.map((day) => {
               const heightPct =
@@ -308,13 +297,13 @@ const AdminSalesCharts = ({ sales = [], users = [], employees = [] }) => {
         </div>
 
         {/* Daily Breakdown List */}
-        <div className="p-4 divide-y divide-white/10 flex-1 bg-[#15112B]">
+        <div className="p-4 divide-y divide-white/10 flex-1 bg-[#17142B]">
           {[...lastSevenDays].reverse().map((day) => (
             <div key={day.key} className="py-2 flex items-center justify-between text-xs">
               <div className="flex items-center gap-2">
                 <span
                   className={`w-2 h-2 rounded-full ${
-                    day.total > 0 ? 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.8)]' : 'bg-white/20'
+                    day.total > 0 ? 'bg-[#8C85FF]' : 'bg-white/15'
                   }`}
                 />
                 <span className="font-medium text-white/80">{day.fullLabel}</span>

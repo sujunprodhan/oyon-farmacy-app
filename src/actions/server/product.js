@@ -24,7 +24,9 @@ export const getSingleProduct = async (id) => {
     if (!product) {
       return null;
     }
+    return JSON.parse(JSON.stringify(product));
   } catch (error) {
     console.error('Error fetching Single Product:', error);
+    return null;
   }
 };

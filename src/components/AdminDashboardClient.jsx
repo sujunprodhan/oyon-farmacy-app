@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
@@ -133,6 +133,8 @@ const AdminDashboardClient = ({
   const [newCategory, setNewCategory] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [saving, setSaving] = useState(false);
+  const [showTopSearchResults, setShowTopSearchResults] = useState(false);
+  const topSearchRef = useRef(null);
 
   // External Medicine API search state
   const [apiQuery, setApiQuery] = useState('');
@@ -156,6 +158,17 @@ const AdminDashboardClient = ({
     updateClock();
     const timer = setInterval(updateClock, 1000);
     return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        topSearchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   // Poll customer live chat threads every 5 seconds
@@ -220,10 +233,13 @@ const AdminDashboardClient = ({
       if (!q) return true;
       return (
         m.name?.toLowerCase().includes(q) ||
+        m.title?.toLowerCase().includes(q) ||
         m.companyName?.toLowerCase().includes(q) ||
         m.genericName?.toLowerCase().includes(q) ||
         m.category?.toLowerCase().includes(q) ||
-        m.mg?.toLowerCase().includes(q)
+        m.mg?.toLowerCase().includes(q) ||
+        m.indication?.toLowerCase().includes(q) ||
+        m.drugClass?.toLowerCase().includes(q)
       );
     });
   }, [medicines, search, selectedCompany]);
@@ -786,16 +802,28 @@ const AdminDashboardClient = ({
             </Link>
           </div>
 
-          <div className="flex items-center gap-3 flex-1 max-w-md">
+          <div className="flex items-center gap-3 flex-1 max-w-md relative">
             <div className="relative w-full">
               <FaSearch
                 size={12}
                 className="absolute left-3 top-1/2 -translate-y-1/2 text-white/50"
               />
               <input
+                ref={topSearchRef}
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onFocus={() => setShowTopSearchResults(true)}
+                onBlur={() => setTimeout(() => setShowTopSearchResults(false), 180)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setShowTopSearchResults(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && search.trim()) {
+                    setShowTopSearchResults(false);
+                    jumpTo('sec-stocks', 'stocks');
+                  }
+                }}
                 placeholder="Search medicine, company, mg..."
                 className="input input-sm w-full bg-white/10 border-white/15 text-white placeholder:text-white/50 pl-8 pr-14 rounded-lg focus:border-[#8C85FF] focus:outline-none"
               />
@@ -803,6 +831,62 @@ const AdminDashboardClient = ({
                 Ctrl K
               </span>
             </div>
+
+            {showTopSearchResults && search.trim() && (
+              <div className="absolute left-0 right-0 top-full mt-2 bg-[#17142B] border border-white/15 rounded-2xl shadow-2xl overflow-hidden z-50">
+                <div className="px-3.5 py-2 border-b border-white/10 flex items-center justify-between text-[11px] text-white/70">
+                  <span>Found {filteredMedicines.length.toLocaleString()} medicine(s)</span>
+                  <button
+                    type="button"
+                    onMouseDown={() => {
+                      setShowTopSearchResults(false);
+                      jumpTo('sec-stocks', 'stocks');
+                    }}
+                    className="text-[#A5B4FC] hover:underline font-semibold"
+                  >
+                    View in Stock Table →
+                  </button>
+                </div>
+                {filteredMedicines.length === 0 ? (
+                  <p className="px-4 py-4 text-xs text-white/55 text-center">
+                    No matching medicine found.
+                  </p>
+                ) : (
+                  <div className="max-h-64 overflow-y-auto divide-y divide-white/10">
+                    {filteredMedicines.slice(0, 8).map((med) => (
+                      <button
+                        key={med._id}
+                        type="button"
+                        onMouseDown={() => {
+                          setShowTopSearchResults(false);
+                          jumpTo('sec-stocks', 'stocks');
+                        }}
+                        className="w-full px-3.5 py-2.5 text-left hover:bg-white/10 flex items-center justify-between gap-2 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-white truncate">
+                            {med.name || med.title} {med.mg ? `(${med.mg})` : ''}
+                          </p>
+                          <p className="text-[11px] text-white/60 truncate">
+                            {[med.companyName, med.genericName, med.category]
+                              .filter(Boolean)
+                              .join(' • ')}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-xs font-bold text-[#A5B4FC]">
+                            ৳{Number(med.price ?? 0)}
+                          </p>
+                          <p className="text-[10px] text-emerald-300">
+                            Stock: {med.stock ?? 0}
+                          </p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-2.5">

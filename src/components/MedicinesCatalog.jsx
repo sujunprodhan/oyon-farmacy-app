@@ -288,11 +288,11 @@ const MedicinesCatalog = ({ initialMedicines = [] }) => {
       {selectedMedicine && (
         <div
           onClick={() => setSelectedMedicine(null)}
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start sm:items-center justify-center p-4 pt-20 sm:pt-6 overflow-y-auto"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-[#17142B] border border-white/15 rounded-3xl shadow-2xl overflow-hidden animate-card text-white"
+            className="w-full max-w-2xl max-h-[86vh] overflow-y-auto bg-[#17142B] border border-white/15 rounded-3xl shadow-2xl animate-card text-white my-auto"
           >
             {/* Header */}
             <div className="hostinger-gradient p-6 flex items-start justify-between gap-4">
@@ -417,6 +417,27 @@ const MedicinesCatalog = ({ initialMedicines = [] }) => {
                         </span>
                       )}
                     </div>
+
+                    {(selectedMedicine.indication || selectedMedicine.drugClass) && (
+                      <div className="rounded-2xl bg-[#1F1B38] border border-white/10 p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                        {selectedMedicine.drugClass && (
+                          <div>
+                            <p className="text-white/60">ওষুধের শ্রেণি (Drug Class)</p>
+                            <p className="font-bold text-[#C4B5FD] mt-0.5">
+                              {selectedMedicine.drugClass}
+                            </p>
+                          </div>
+                        )}
+                        {selectedMedicine.indication && (
+                          <div>
+                            <p className="text-white/60">ব্যবহারের ক্ষেত্র (Indication)</p>
+                            <p className="font-bold text-emerald-300 mt-0.5">
+                              {selectedMedicine.indication}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     <div className="rounded-2xl bg-[#0E0C1D] border border-white/10 p-4 text-xs text-white/75 space-y-1.5">
                       <p className="font-bold text-[#C4B5FD] flex items-center gap-1.5 text-sm">

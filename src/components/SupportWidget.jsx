@@ -103,7 +103,7 @@ const SupportWidget = () => {
   )}`;
 
   return (
-    <div className="no-print fixed bottom-5 right-5 z-40 flex flex-col items-end gap-3">
+    <div className="no-print fixed bottom-20 right-5 z-40 flex flex-col items-end gap-3">
       {/* Live Chat Window */}
       {chatOpen && (
         <div className="w-[330px] sm:w-[370px] bg-[#17142B] border border-white/15 rounded-3xl shadow-2xl overflow-hidden animate-card text-white">

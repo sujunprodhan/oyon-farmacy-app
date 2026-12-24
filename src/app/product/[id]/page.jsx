@@ -165,6 +165,23 @@ const ProductDetailsPage = async ({ params }) => {
             </div>
           </div>
 
+          {(medicine.drugClass || medicine.indication) && (
+            <div className="rounded-2xl bg-[#1F1B38] border border-white/10 p-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+              {medicine.drugClass && (
+                <div>
+                  <p className="text-xs text-white/60">ওষুধের শ্রেণি (Drug Class)</p>
+                  <p className="font-bold text-[#C4B5FD] mt-0.5">{medicine.drugClass}</p>
+                </div>
+              )}
+              {medicine.indication && (
+                <div>
+                  <p className="text-xs text-white/60">ব্যবহারের ক্ষেত্র (Indication)</p>
+                  <p className="font-bold text-emerald-300 mt-0.5">{medicine.indication}</p>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="rounded-2xl bg-[#0E0C1D] border border-white/10 p-5 text-sm text-white/75 space-y-2">
             <p className="font-bold text-[#C4B5FD] flex items-center gap-2">
               <FaShieldAlt size={14} />

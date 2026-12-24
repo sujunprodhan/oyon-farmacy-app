@@ -52,31 +52,6 @@ const Navbar = () => {
     <header className="bg-[#131129]/95 backdrop-blur border-b border-white/10 sticky top-0 z-30">
       <div className="navbar max-w-7xl mx-auto px-4">
         <div className="navbar-start">
-          <div className="dropdown">
-            <div tabIndex={0} role="button" className="btn btn-ghost lg:hidden text-white">
-              <svg
-                aria-label="Menu"
-                xmlns="http://www.w3.org/2000/svg"
-                className="h-5 w-5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M4 6h16M4 12h8m-8 6h16"
-                />
-              </svg>
-            </div>
-            <ul
-              tabIndex={-1}
-              className="menu menu-sm dropdown-content bg-[#1B1734] rounded-xl z-20 mt-3 w-52 p-2 shadow-2xl border border-white/10"
-            >
-              {navLinks}
-            </ul>
-          </div>
           <BrandLogo href="/" darkBg />
         </div>
 
@@ -95,14 +70,16 @@ const Navbar = () => {
               <div
                 tabIndex={0}
                 role="button"
-                className="inline-flex items-center gap-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold py-1 pl-1.5 pr-3 cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 sm:gap-2 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold p-1 sm:py-1 sm:pl-1.5 sm:pr-3 cursor-pointer transition-colors whitespace-nowrap shrink-0"
               >
                 <AvatarCircle name={session.user.name} image={session.user.image} size="xs" />
-                <span className="max-w-[110px] sm:max-w-none truncate">{session.user.name}</span>
-                <span className="uppercase text-[10px] px-1.5 py-0.5 rounded bg-[#673DE6] text-white shrink-0">
+                <span className="hidden sm:inline-block max-w-[110px] md:max-w-none truncate">
+                  {session.user.name}
+                </span>
+                <span className="hidden sm:inline-block uppercase text-[10px] px-1.5 py-0.5 rounded bg-[#673DE6] text-white shrink-0">
                   {session.user.role || 'user'}
                 </span>
-                <FaChevronDown size={10} className="text-white/60 shrink-0" />
+                <FaChevronDown size={10} className="hidden sm:inline-block text-white/60 shrink-0" />
               </div>
 
               <ul
@@ -192,6 +169,32 @@ const Navbar = () => {
               </Link>
             </>
           )}
+
+          <div className="dropdown dropdown-end lg:hidden">
+            <div tabIndex={0} role="button" className="btn btn-ghost btn-sm text-white px-2">
+              <svg
+                aria-label="Menu"
+                xmlns="http://www.w3.org/2000/svg"
+                className="h-5 w-5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="2"
+                  d="M4 6h16M4 12h8m-8 6h16"
+                />
+              </svg>
+            </div>
+            <ul
+              tabIndex={-1}
+              className="menu menu-sm dropdown-content bg-[#1B1734] rounded-xl z-30 mt-3 w-52 p-2 shadow-2xl border border-white/10"
+            >
+              {navLinks}
+            </ul>
+          </div>
         </div>
       </div>
     </header>

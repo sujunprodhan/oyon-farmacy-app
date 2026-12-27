@@ -11,6 +11,8 @@ export const collection = {
   ORDER: 'orders',
   CHAT: 'chats',
   CHAT_CUSTOMER: 'chat_customers',
+  OUSHODH_STATE: 'oushodh_state',
+  OUSHODH_CACHE: 'oushodh_cache',
 };
 
 const client = uri

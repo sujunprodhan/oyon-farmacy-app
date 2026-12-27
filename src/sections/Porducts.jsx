@@ -6,7 +6,7 @@ const Products = async () => {
   await connection();
   const products = await getProduct();
 
-  return <MedicinesCatalog initialMedicines={products || []} />;
+  return <MedicinesCatalog shopMedicines={products || []} />;
 };
 
 export default Products;

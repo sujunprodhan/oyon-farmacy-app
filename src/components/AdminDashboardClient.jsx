@@ -34,7 +34,7 @@ import {
   deleteMedicine,
   updateMedicine,
 } from '@/actions/server/medicine';
-import { searchExternalMedicines } from '@/actions/server/medicineApi';
+import { linkProductToOushodhUuid, searchOushodhMedicines } from '@/actions/server/oushodh';
 import { deleteUser, updateMyProfile, updateUserRole } from '@/actions/server/auth';
 import {
   addShopEmployee,
@@ -139,6 +139,13 @@ const AdminDashboardClient = ({
   const [apiLoading, setApiLoading] = useState(false);
   const [apiError, setApiError] = useState('');
 
+  const [oushodhTargetMed, setOushodhTargetMed] = useState(null);
+  const [oushodhQuery, setOushodhQuery] = useState('');
+  const [oushodhResults, setOushodhResults] = useState([]);
+  const [oushodhTotal, setOushodhTotal] = useState(0);
+  const [oushodhLoading, setOushodhLoading] = useState(false);
+  const [oushodhError, setOushodhError] = useState('');
+
   useEffect(() => {
     const updateClock = () => {
       const now = new Date();
@@ -167,6 +174,49 @@ const AdminDashboardClient = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (!oushodhTargetMed) return;
+    const q = oushodhQuery.trim();
+    if (q.length < 2) {
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setOushodhLoading(true);
+      setOushodhError('');
+      const res = await searchOushodhMedicines(q);
+      setOushodhLoading(false);
+      if (!res.ok) {
+        setOushodhResults([]);
+        setOushodhTotal(0);
+        setOushodhError(res.message || 'Medicine data is not available now.');
+        return;
+      }
+      setOushodhResults(res.items || []);
+      setOushodhTotal(res.total || 0);
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [oushodhQuery, oushodhTargetMed]);
+
+  const handleLinkOushodh = async (uuid) => {
+    if (!oushodhTargetMed) return;
+    const res = await linkProductToOushodhUuid(oushodhTargetMed._id, uuid);
+    if (!res.ok) {
+      toast.error('Link failed', res.message);
+      return;
+    }
+    setMedicines((prev) =>
+      prev.map((m) =>
+        m._id === oushodhTargetMed._id ? { ...m, oushodhUuid: res.oushodhUuid } : m
+      )
+    );
+    toast.success('Oushodh Linked', `${oushodhTargetMed.name} linked to ${res.oushodhUuid}`);
+    setOushodhTargetMed(null);
+    setOushodhQuery('');
+    setOushodhResults([]);
+  };
 
   useEffect(() => {
     let active = true;
@@ -301,20 +351,32 @@ const AdminDashboardClient = ({
 
   const handleApiSearch = async (e) => {
     e.preventDefault();
-    if (!apiQuery.trim()) return;
+    if (apiQuery.trim().length < 2) {
+      setApiError('কমপক্ষে ২টি অক্ষর লিখুন (যেমন: napa, seclo)।');
+      return;
+    }
     setApiLoading(true);
     setApiError('');
-    const res = await searchExternalMedicines(apiQuery);
-    console.log('API Medicines:', res);
+    const res = await searchOushodhMedicines(apiQuery);
     setApiLoading(false);
     if (!res.ok) {
-      setApiError(res.message);
+      setApiError(res.message || 'Medicine data is not available now.');
       setApiResults([]);
       return;
     }
-    setApiResults(res.items || []);
-    if ((res.items || []).length === 0) {
-      setApiError('No medicines matched your query in the external API.');
+    const mapped = (res.items || []).map((item) => ({
+      name: item.product_name,
+      companyName: item.manufacturer_name === 'Not available' ? '' : item.manufacturer_name,
+      genericName: item.generic_name === 'Not available' ? '' : item.generic_name,
+      category: item.category || 'Tablet',
+      mg: '',
+      unit: 'Pcs',
+      price: Number(item.price || 0),
+      oushodhUuid: item.uuid,
+    }));
+    setApiResults(mapped);
+    if (mapped.length === 0) {
+      setApiError('No medicines matched your query in Oushodh.');
     }
   };
 
@@ -340,6 +402,7 @@ const AdminDashboardClient = ({
       price: item.price ? String(item.price) : '',
       stock: '50',
       expiryDate: '',
+      oushodhUuid: item.oushodhUuid || '',
     });
     toast.info('Imported to form', `${item.name} loaded into Add Medicine form.`);
     jumpTo('sec-add-medicine', 'add-medicine');
@@ -1395,7 +1458,22 @@ const AdminDashboardClient = ({
                             <span className="text-white/45">-</span>
                           )}
                         </td>
-                        <td className="text-right space-x-1">
+                        <td className="text-right space-x-1 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOushodhTargetMed(med);
+                              setOushodhQuery(med.name || '');
+                              setOushodhError('');
+                            }}
+                            className={`btn btn-xs border-none rounded-lg ${
+                              med.oushodhUuid
+                                ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
+                                : 'bg-[#673DE6]/30 text-[#C4B5FD] hover:bg-[#673DE6]/50'
+                            }`}
+                          >
+                            {med.oushodhUuid ? 'Linked' : 'Link Oushodh'}
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleStartEdit(med)}
@@ -1995,6 +2073,100 @@ const AdminDashboardClient = ({
               )}
             </div>
           </div>
+
+          {oushodhTargetMed && (
+            <div
+              onClick={() => setOushodhTargetMed(null)}
+              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start sm:items-center justify-center p-4 pt-20 sm:pt-6 overflow-y-auto"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-xl bg-[#17142B] border border-white/15 rounded-3xl shadow-2xl p-6 space-y-4 text-white my-auto"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-bold">
+                      Link Oushodh Medicine: {oushodhTargetMed.name}
+                    </h3>
+                    <p className="text-xs text-white/60">
+                      Search Oushodh (2+ letters, 250ms debounce) and save its UUID to this product.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setOushodhTargetMed(null)}
+                    className="btn btn-xs btn-circle bg-white/10 border-none text-white"
+                  >
+                    <FaTimes />
+                  </button>
+                </div>
+
+                {oushodhTargetMed.oushodhUuid && (
+                  <div className="text-xs bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 rounded-xl px-3 py-2">
+                    Current UUID: <span className="font-mono">{oushodhTargetMed.oushodhUuid}</span>
+                  </div>
+                )}
+
+                <input
+                  type="text"
+                  value={oushodhQuery}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setOushodhQuery(val);
+                    if (val.trim().length < 2) {
+                      setOushodhResults([]);
+                      setOushodhTotal(0);
+                      setOushodhError('');
+                    }
+                  }}
+                  placeholder="Type at least 2 letters (e.g. napa)..."
+                  className="input input-bordered w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 rounded-xl"
+                />
+
+                {oushodhError && (
+                  <div className="text-xs bg-amber-500/15 border border-amber-500/30 text-amber-300 rounded-xl px-3 py-2">
+                    {oushodhError}
+                  </div>
+                )}
+
+                {oushodhLoading ? (
+                  <p className="text-xs text-white/60">Searching Oushodh...</p>
+                ) : (
+                  oushodhResults.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-xs text-white/60">
+                        Showing {oushodhResults.length} of {oushodhTotal} matches
+                      </p>
+                      <div className="max-h-64 overflow-y-auto divide-y divide-white/10 border border-white/10 rounded-xl">
+                        {oushodhResults.map((item) => (
+                          <div
+                            key={item.uuid}
+                            className="p-3 flex items-center justify-between gap-3 hover:bg-white/5"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-white truncate">
+                                {item.product_name}
+                              </p>
+                              <p className="text-xs text-white/60 truncate">
+                                {item.generic_name} • {item.manufacturer_name}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleLinkOushodh(item.uuid)}
+                              className="btn btn-xs bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-lg shrink-0"
+                            >
+                              Link UUID
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

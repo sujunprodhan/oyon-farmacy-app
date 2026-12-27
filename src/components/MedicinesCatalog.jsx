@@ -1,4 +1,9 @@
-'use client';
+ 
+ 
+ 
+ 
+ 
+ 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -56,6 +61,7 @@ const MedicinesCatalog = ({ shopMedicines = [] }) => {
   const [knownCompanies, setKnownCompanies] = useState(TOP_COMPANIES);
   const [items, setItems] = useState([]);
   const [nextCursor, setNextCursor] = useState(null);
+  const [nextOffset, setNextOffset] = useState(null);
   const [catalogTotal, setCatalogTotal] = useState(58891);
   const [matchedTotal, setMatchedTotal] = useState(58891);
   const [loading, setLoading] = useState(true);
@@ -121,21 +127,24 @@ const MedicinesCatalog = ({ shopMedicines = [] }) => {
     form = '',
     manufacturer = '',
     cursor = '',
+    offset = 0,
     append = false,
   } = {}) => {
     setLoading(true);
     setErrorMsg('');
-    const res = await browseOushodhCatalog({ q, form, manufacturer, cursor });
+    const res = await browseOushodhCatalog({ q, form, manufacturer, cursor, offset, pages: 5 });
     setLoading(false);
     if (!res.ok) {
       if (!append) setItems([]);
       setNextCursor(null);
+      setNextOffset(null);
       setErrorMsg(res.message || 'Medicine data is not available now.');
       return;
     }
     const newItems = res.items || [];
     setItems((prev) => (append ? [...prev, ...newItems] : newItems));
     setNextCursor(res.next || null);
+    setNextOffset(res.nextOffset ?? null);
     if (res.total > 0 || !append) {
       setMatchedTotal(res.total || 0);
       if (!q && !form && !manufacturer && res.total > 0) {
@@ -422,23 +431,24 @@ const MedicinesCatalog = ({ shopMedicines = [] }) => {
             })}
           </div>
 
-          {nextCursor && (
+          {(nextCursor || nextOffset !== null) && (
             <div className="flex justify-center pt-2">
               <button
                 type="button"
                 disabled={loading}
                 onClick={() =>
                   loadOushodhPage({
-                    q: '',
+                    q: search.trim(),
                     form: selectedForm,
                     manufacturer: selectedManufacturer,
-                    cursor: nextCursor,
+                    cursor: nextCursor || '',
+                    offset: nextOffset || 0,
                     append: true,
                   })
                 }
                 className="btn bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-xl px-8 font-semibold"
               >
-                {loading ? 'লোড হচ্ছে...' : 'পরবর্তী ১০টি দেখুন'}
+                {loading ? 'লোড হচ্ছে...' : 'পরবর্তী ৫০টি দেখুন'}
               </button>
             </div>
           )}

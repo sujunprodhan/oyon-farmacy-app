@@ -34,7 +34,11 @@ import {
   deleteMedicine,
   updateMedicine,
 } from '@/actions/server/medicine';
-import { linkProductToOushodhUuid, searchOushodhMedicines } from '@/actions/server/oushodh';
+import {
+  linkProductToOushodhUuid,
+  searchOushodhMedicines,
+  syncOushodhPrices,
+} from '@/actions/server/oushodh';
 import { deleteUser, updateMyProfile, updateUserRole } from '@/actions/server/auth';
 import {
   addShopEmployee,
@@ -145,6 +149,7 @@ const AdminDashboardClient = ({
   const [oushodhTotal, setOushodhTotal] = useState(0);
   const [oushodhLoading, setOushodhLoading] = useState(false);
   const [oushodhError, setOushodhError] = useState('');
+  const [syncingPrices, setSyncingPrices] = useState(false);
 
   useEffect(() => {
     const updateClock = () => {
@@ -289,6 +294,43 @@ const AdminDashboardClient = ({
       );
     });
   }, [medicines, search, selectedCompany]);
+
+  const handleSyncOushodhPrices = async (targetIds) => {
+    const ids =
+      targetIds && targetIds.length > 0
+        ? targetIds
+        : filteredMedicines.filter((m) => m.oushodhUuid).slice(0, 10).map((m) => m._id);
+
+    if (ids.length === 0) {
+      toast.info('No linked medicines', 'Link medicines with Oushodh UUID first.');
+      return;
+    }
+
+    setSyncingPrices(true);
+    const res = await syncOushodhPrices(ids);
+    setSyncingPrices(false);
+
+    if (!res.ok) {
+      toast.error('Price sync failed', res.message);
+      return;
+    }
+
+    if (res.updated.length > 0) {
+      const updatedMap = new Map(res.updated.map((u) => [u._id, u]));
+      setMedicines((prev) =>
+        prev.map((m) => {
+          const u = updatedMap.get(m._id);
+          return u ? { ...m, price: u.newPrice, oushodhUuid: u.oushodhUuid } : m;
+        })
+      );
+      toast.success(
+        'Prices synced from Oushodh',
+        `${res.updated.length} medicine price(s) updated.`
+      );
+    } else {
+      toast.info('Prices up to date', 'No price changes found on Oushodh.');
+    }
+  };
 
   const { expiredMedicines, expiringSoonMedicines } = useMemo(() => {
     const today = new Date();
@@ -1343,6 +1385,14 @@ const AdminDashboardClient = ({
                 Stock &amp; Medicine Management ({filteredMedicines.length})
               </h2>
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <button
+                  type="button"
+                  disabled={syncingPrices}
+                  onClick={() => handleSyncOushodhPrices()}
+                  className="btn btn-sm bg-emerald-600 hover:bg-emerald-500 text-white border-none rounded-lg"
+                >
+                  {syncingPrices ? 'Syncing...' : 'Sync Prices (Oushodh)'}
+                </button>
                 <select
                   value={selectedCompany}
                   onChange={(e) => setSelectedCompany(e.target.value)}
@@ -1459,6 +1509,17 @@ const AdminDashboardClient = ({
                           )}
                         </td>
                         <td className="text-right space-x-1 whitespace-nowrap">
+                          {med.oushodhUuid && (
+                            <button
+                              type="button"
+                              disabled={syncingPrices}
+                              onClick={() => handleSyncOushodhPrices([med._id])}
+                              title="Check & update price from Oushodh"
+                              className="btn btn-xs bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 border-none rounded-lg"
+                            >
+                              Sync ৳
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {

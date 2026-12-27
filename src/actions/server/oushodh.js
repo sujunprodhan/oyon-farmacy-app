@@ -13,67 +13,112 @@ export async function browseOushodhCatalog({
   form = '',
   manufacturer = '',
   cursor = '',
+  offset = 0,
+  pages = 5,
 } = {}) {
   try {
     const client = getOushodhClient();
     const cleanQ = String(q || '').trim();
     const cleanForm = String(form || '').trim();
     const cleanMfg = String(manufacturer || '').trim();
+    const maxPages = Math.min(5, Math.max(1, Number(pages) || 5));
 
     if (cleanQ.length >= 2) {
-      const res = await client.searchMedicines(cleanQ, {
-        limit: 10,
-        form: cleanForm || undefined,
-        manufacturer: cleanMfg || undefined,
-      });
-      if (!res.ok) {
+      const collected = [];
+      let total = 0;
+      let currentOffset = Math.max(0, Number(offset) || 0);
+      let lastError = null;
+
+      for (let p = 0; p < maxPages; p += 1) {
+        const res = await client.searchMedicines(cleanQ, {
+          limit: 10,
+          offset: currentOffset,
+          form: cleanForm || undefined,
+          manufacturer: cleanMfg || undefined,
+        });
+        if (!res.ok) {
+          lastError = res;
+          break;
+        }
+        const rawItems = Array.isArray(res.data?.items) ? res.data.items : [];
+        total = Number(res.data?.total ?? total);
+        collected.push(
+          ...rawItems.map((m) => ({
+            ...formatOushodhMedicine(m),
+            category: m.dosage_form || m.category || 'Tablet',
+          }))
+        );
+        currentOffset += rawItems.length;
+        if (rawItems.length < 10 || collected.length >= total) break;
+      }
+
+      if (collected.length === 0 && lastError) {
         return {
           ok: false,
-          unavailable: Boolean(res.unavailable),
-          message: res.message || 'Medicine data is not available now.',
+          unavailable: Boolean(lastError.unavailable),
+          message: lastError.message || 'Medicine data is not available now.',
           items: [],
           next: null,
+          nextOffset: null,
           total: 0,
         };
       }
-      const rawItems = Array.isArray(res.data?.items) ? res.data.items : [];
+
       return {
         ok: true,
-        items: rawItems.map((m) => ({
-          ...formatOushodhMedicine(m),
-          category: m.dosage_form || m.category || 'Tablet',
-        })),
+        items: collected,
         next: null,
-        total: Number(res.data?.total ?? rawItems.length),
+        nextOffset: currentOffset < total ? currentOffset : null,
+        total,
       };
     }
 
-    const res = await client.listMedicines({
-      form: cleanForm || undefined,
-      manufacturer: cleanMfg || undefined,
-      cursor: cursor || undefined,
-      limit: 10,
-    });
-    if (!res.ok) {
+    const collected = [];
+    let currentCursor = cursor || undefined;
+    let total = 0;
+    let lastError = null;
+
+    for (let p = 0; p < maxPages; p += 1) {
+      const res = await client.listMedicines({
+        form: cleanForm || undefined,
+        manufacturer: cleanMfg || undefined,
+        cursor: currentCursor,
+        limit: 10,
+      });
+      if (!res.ok) {
+        lastError = res;
+        break;
+      }
+      const rawItems = Array.isArray(res.data?.items) ? res.data.items : [];
+      total = Number(res.data?.total ?? total);
+      collected.push(
+        ...rawItems.map((m) => ({
+          ...formatOushodhMedicine(m),
+          category: m.dosage_form || m.category || 'Tablet',
+        }))
+      );
+      currentCursor = res.data?.next || null;
+      if (!currentCursor || rawItems.length === 0) break;
+    }
+
+    if (collected.length === 0 && lastError) {
       return {
         ok: false,
-        unavailable: Boolean(res.unavailable),
-        message: res.message || 'Medicine data is not available now.',
+        unavailable: Boolean(lastError.unavailable),
+        message: lastError.message || 'Medicine data is not available now.',
         items: [],
         next: null,
+        nextOffset: null,
         total: 0,
       };
     }
 
-    const rawItems = Array.isArray(res.data?.items) ? res.data.items : [];
     return {
       ok: true,
-      items: rawItems.map((m) => ({
-        ...formatOushodhMedicine(m),
-        category: m.dosage_form || m.category || 'Tablet',
-      })),
-      next: res.data?.next || null,
-      total: Number(res.data?.total ?? rawItems.length),
+      items: collected,
+      next: currentCursor || null,
+      nextOffset: null,
+      total,
     };
   } catch {
     return {
@@ -82,6 +127,7 @@ export async function browseOushodhCatalog({
       message: 'Medicine data is not available now.',
       items: [],
       next: null,
+      nextOffset: null,
       total: 0,
     };
   }
@@ -165,5 +211,110 @@ export async function linkProductToOushodhUuid(productId, oushodhUuid) {
     return { ok: true, oushodhUuid: cleanUuid };
   } catch {
     return { ok: false, message: 'Failed to link Oushodh UUID.' };
+  }
+}
+
+export async function syncOushodhPrices(productIds = []) {
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user || session.user.role !== 'admin') {
+      return { ok: false, message: 'Only Admin can sync prices.', updated: [] };
+    }
+
+    const validIds = (Array.isArray(productIds) ? productIds : [])
+      .filter((id) => typeof id === 'string' && id.length === 24)
+      .slice(0, 10);
+
+    if (validIds.length === 0) {
+      return { ok: false, message: 'No linked products selected to sync.', updated: [] };
+    }
+
+    const col = dbConnect(collection.PRODUCT);
+    const docs = await col
+      .find({
+        _id: { $in: validIds.map((id) => new ObjectId(id)) },
+        oushodhUuid: { $exists: true, $ne: '' },
+      })
+      .toArray();
+
+    if (docs.length === 0) {
+      return {
+        ok: false,
+        message: 'Selected medicines do not have Oushodh UUID linked.',
+        updated: [],
+      };
+    }
+
+    const refs = docs.map((d) => d.oushodhUuid);
+    const client = getOushodhClient();
+    const res = await client.lookupMedicines(refs);
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        unavailable: Boolean(res.unavailable),
+        message: res.message || 'Medicine data is not available now.',
+        updated: [],
+      };
+    }
+
+    const lookupItems = Array.isArray(res.data?.items) ? res.data.items : [];
+    const updated = [];
+    let unchangedCount = 0;
+
+    for (let i = 0; i < docs.length; i += 1) {
+      const doc = docs[i];
+      const item = lookupItems.find((x) => x.ref === doc.oushodhUuid) || lookupItems[i];
+      const med = item?.medicine;
+      if (!med) continue;
+
+      const nextUuid = med.uuid && med.uuid !== doc.oushodhUuid ? med.uuid : doc.oushodhUuid;
+      const sourcePrice =
+        med.prices?.unit?.amount ??
+        med.prices?.packs?.[0]?.amount ??
+        med.prices?.strip?.amount ??
+        null;
+
+      const updateFields = {};
+      if (nextUuid !== doc.oushodhUuid) {
+        updateFields.oushodhUuid = nextUuid;
+      }
+      if (sourcePrice !== null && Number(sourcePrice) > 0 && Number(sourcePrice) !== Number(doc.price)) {
+        updateFields.price = Number(sourcePrice);
+      }
+
+      if (Object.keys(updateFields).length > 0) {
+        updateFields.updatedAt = new Date();
+        await col.updateOne({ _id: doc._id }, { $set: updateFields });
+        if (updateFields.price !== undefined) {
+          updated.push({
+            _id: doc._id.toString(),
+            name: doc.name,
+            oldPrice: Number(doc.price ?? 0),
+            newPrice: updateFields.price,
+            oushodhUuid: nextUuid,
+          });
+        }
+      } else {
+        unchangedCount += 1;
+      }
+    }
+
+    revalidatePath('/dashboard');
+    revalidatePath('/product');
+    revalidatePath('/pos');
+
+    return {
+      ok: true,
+      updated,
+      unchangedCount,
+    };
+  } catch {
+    return {
+      ok: false,
+      unavailable: true,
+      message: 'Medicine data is not available now.',
+      updated: [],
+    };
   }
 }

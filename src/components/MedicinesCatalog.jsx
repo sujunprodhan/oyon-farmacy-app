@@ -132,7 +132,7 @@ const MedicinesCatalog = ({ shopMedicines = [] }) => {
   } = {}) => {
     setLoading(true);
     setErrorMsg('');
-    const res = await browseOushodhCatalog({ q, form, manufacturer, cursor, offset, pages: 5 });
+    const res = await browseOushodhCatalog({ q, form, manufacturer, cursor, offset, pages: 1 });
     setLoading(false);
     if (!res.ok) {
       if (!append) setItems([]);
@@ -448,7 +448,7 @@ const MedicinesCatalog = ({ shopMedicines = [] }) => {
                 }
                 className="btn bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-xl px-8 font-semibold"
               >
-                {loading ? 'লোড হচ্ছে...' : 'পরবর্তী ৫০টি দেখুন'}
+                {loading ? 'লোড হচ্ছে...' : 'পরবর্তী ১০টি দেখুন'}
               </button>
             </div>
           )}

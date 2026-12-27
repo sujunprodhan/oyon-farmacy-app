@@ -14,14 +14,14 @@ export async function browseOushodhCatalog({
   manufacturer = '',
   cursor = '',
   offset = 0,
-  pages = 5,
+  pages = 1,
 } = {}) {
   try {
     const client = getOushodhClient();
     const cleanQ = String(q || '').trim();
     const cleanForm = String(form || '').trim();
     const cleanMfg = String(manufacturer || '').trim();
-    const maxPages = Math.min(5, Math.max(1, Number(pages) || 5));
+    const maxPages = Math.min(5, Math.max(1, Number(pages) || 1));
 
     if (cleanQ.length >= 2) {
       const collected = [];

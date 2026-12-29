@@ -37,7 +37,6 @@ const parseMedicineFields = (data) => {
       price: numPrice,
       stock: numStock,
       expiryDate: data.expiryDate || '',
-      ...(data.oushodhUuid?.trim() ? { oushodhUuid: data.oushodhUuid.trim() } : {}),
     },
   };
 };
@@ -124,7 +123,6 @@ export const bulkImportMedicines = async (items = [], defaultStock = 50) => {
         price: Math.max(0, Number(item.price) || 0),
         stock: stockNum,
         expiryDate: item.expiryDate || '',
-        ...(item.oushodhUuid?.trim() ? { oushodhUuid: item.oushodhUuid.trim() } : {}),
         addedBy: auth.session.user.id,
         createdAt: new Date(),
       });

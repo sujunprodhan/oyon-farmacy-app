@@ -1,0 +1,655 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  FaCapsules,
+  FaClock,
+  FaExclamationTriangle,
+  FaPrint,
+  FaSearch,
+  FaShoppingCart,
+  FaTrash,
+  FaWarehouse,
+} from 'react-icons/fa';
+import { adjustMedicineStock, deleteMedicine } from '@/actions/server/medicine';
+import { createSale } from '@/actions/server/sale';
+import AvatarCircle from '@/components/ui/AvatarCircle';
+import { useToast } from '@/components/ui/ToastProvider';
+
+const StockMedicinesClient = ({
+  initialMedicines = [],
+  staffList = [],
+  currentUser = null,
+  shopName = 'Oyon Pharmacy',
+}) => {
+  const toast = useToast();
+  const [medicines, setMedicines] = useState(initialMedicines);
+  const [search, setSearch] = useState('');
+  const [selectedCompany, setSelectedCompany] = useState('All');
+  const [stockFilter, setStockFilter] = useState('all');
+
+  const [cart, setCart] = useState([]);
+  const [customerName, setCustomerName] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('Cash');
+  const [selectedCashierId, setSelectedCashierId] = useState(
+    staffList[0]?._id || currentUser?.id || ''
+  );
+  const [discount, setDiscount] = useState(0);
+  const [processingSale, setProcessingSale] = useState(false);
+  const [lastInvoice, setLastInvoice] = useState(null);
+
+  const cashierOptions = useMemo(() => {
+    if (staffList.length > 0) return staffList;
+    if (currentUser?.id) {
+      return [{ _id: currentUser.id, name: currentUser.name, role: currentUser.role }];
+    }
+    return [];
+  }, [staffList, currentUser]);
+
+  const selectedCashier = useMemo(
+    () => cashierOptions.find((s) => s._id === selectedCashierId) || currentUser,
+    [cashierOptions, selectedCashierId, currentUser]
+  );
+
+  const companies = useMemo(() => {
+    const set = new Set();
+    medicines.forEach((m) => {
+      if (m.companyName?.trim()) set.add(m.companyName.trim());
+    });
+    return ['All', ...Array.from(set).sort()];
+  }, [medicines]);
+
+  const stats = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const soon = new Date(today);
+    soon.setDate(today.getDate() + 30);
+
+    let totalUnits = 0;
+    let lowStock = 0;
+    let expiring = 0;
+
+    for (const m of medicines) {
+      const s = Number(m.stock ?? 0);
+      totalUnits += s;
+      if (s <= 10) lowStock += 1;
+      if (m.expiryDate) {
+        const exp = new Date(m.expiryDate);
+        if (!Number.isNaN(exp.getTime()) && exp <= soon) {
+          expiring += 1;
+        }
+      }
+    }
+
+    return {
+      totalProducts: medicines.length,
+      totalUnits,
+      lowStock,
+      expiring,
+    };
+  }, [medicines]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const soon = new Date(today);
+    soon.setDate(today.getDate() + 30);
+
+    return medicines.filter((m) => {
+      if (
+        selectedCompany !== 'All' &&
+        (m.companyName || '').trim().toLowerCase() !== selectedCompany.toLowerCase()
+      ) {
+        return false;
+      }
+
+      const stock = Number(m.stock ?? 0);
+      if (stockFilter === 'in' && stock <= 0) return false;
+      if (stockFilter === 'low' && (stock <= 0 || stock > 10)) return false;
+      if (stockFilter === 'out' && stock > 0) return false;
+      if (stockFilter === 'expiring') {
+        if (!m.expiryDate) return false;
+        const exp = new Date(m.expiryDate);
+        if (Number.isNaN(exp.getTime()) || exp > soon) return false;
+      }
+
+      if (!q) return true;
+      return (
+        m.name?.toLowerCase().includes(q) ||
+        m.companyName?.toLowerCase().includes(q) ||
+        m.genericName?.toLowerCase().includes(q) ||
+        m.category?.toLowerCase().includes(q) ||
+        m.mg?.toLowerCase().includes(q)
+      );
+    });
+  }, [medicines, search, selectedCompany, stockFilter]);
+
+  const handleStockStep = async (med, delta) => {
+    const nextStock = Math.max(0, Number(med.stock ?? 0) + delta);
+    const res = await adjustMedicineStock(med._id, nextStock);
+    if (res.ok) {
+      setMedicines((prev) =>
+        prev.map((m) => (m._id === med._id ? { ...m, stock: res.stock } : m))
+      );
+    } else {
+      toast.error('Stock update failed', res.message);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    const res = await deleteMedicine(id);
+    if (res.ok) {
+      setMedicines((prev) => prev.filter((m) => m._id !== id));
+      setCart((prev) => prev.filter((c) => c.productId !== id));
+      toast.info('Removed', 'Medicine removed from stock.');
+    } else {
+      toast.error('Delete failed', res.message);
+    }
+  };
+
+  const addToInvoice = (med) => {
+    const availableStock = Number(med.stock ?? 0);
+    if (availableStock <= 0) return;
+
+    setCart((prev) => {
+      const existing = prev.find((item) => item.productId === med._id);
+      if (existing) {
+        if (existing.qty >= availableStock) return prev;
+        return prev.map((item) =>
+          item.productId === med._id ? { ...item, qty: item.qty + 1 } : item
+        );
+      }
+      return [
+        ...prev,
+        {
+          productId: med._id,
+          name: med.name,
+          price: Number(med.price ?? 0),
+          qty: 1,
+          maxStock: availableStock,
+        },
+      ];
+    });
+    toast.success('ইনভয়েসে যুক্ত হয়েছে', `${med.name}`);
+  };
+
+  const updateCartQty = (productId, delta) => {
+    setCart((prev) =>
+      prev
+        .map((item) => {
+          if (item.productId !== productId) return item;
+          const nextQty = item.qty + delta;
+          if (nextQty <= 0) return null;
+          if (nextQty > item.maxStock) return item;
+          return { ...item, qty: nextQty };
+        })
+        .filter(Boolean)
+    );
+  };
+
+  const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const cleanDiscount = Math.max(0, Number(discount) || 0);
+  const total = Math.max(0, subtotal - cleanDiscount);
+
+  const handleCheckout = async () => {
+    if (cart.length === 0) return;
+    setProcessingSale(true);
+    const res = await createSale({
+      items: cart,
+      customerName,
+      discount: cleanDiscount,
+      paymentMethod,
+      cashierId: selectedCashier?._id || currentUser?.id,
+      cashierName: selectedCashier?.name || currentUser?.name,
+    });
+    setProcessingSale(false);
+
+    if (!res.ok) {
+      toast.error('Invoice failed', res.message);
+      return;
+    }
+
+    setMedicines((prev) =>
+      prev.map((m) => {
+        const sold = cart.find((c) => c.productId === m._id);
+        return sold ? { ...m, stock: Math.max(0, Number(m.stock ?? 0) - sold.qty) } : m;
+      })
+    );
+    setLastInvoice(res.sale);
+    setCart([]);
+    setCustomerName('');
+    setDiscount(0);
+    toast.success('ইনভয়েস তৈরি হয়েছে!', `Invoice: ${res.sale.invoiceNo}`);
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-6 space-y-6 text-white">
+      <div className="no-print hostinger-gradient rounded-2xl p-6 text-white shadow-xl border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-card">
+        <div>
+          <span className="text-xs font-semibold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">
+            Admin Only • Shop Stock &amp; Invoice
+          </span>
+          <h1 className="text-2xl font-bold mt-2">
+            Stock Medicines ({medicines.length.toLocaleString()})
+          </h1>
+          <p className="text-sm text-white/80">
+            কার্ড থেকে যেকোনো ওষুধ **`+ Add to Invoice`** চাপলেই ডানপাশের ইনভয়েসে যোগ হবে।
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          <Link
+            href="/product"
+            className="btn btn-sm bg-white/15 hover:bg-white/25 text-white border-none rounded-xl"
+          >
+            + Add from Oushodh
+          </Link>
+          <Link
+            href="/dashboard"
+            className="btn btn-sm bg-white text-[#2F1C6A] hover:bg-[#F4F5FF] border-none rounded-xl font-semibold"
+          >
+            Admin Dashboard
+          </Link>
+        </div>
+      </div>
+
+      <div className="no-print grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="animate-card rounded-2xl bg-gradient-to-br from-[#0D9488] to-[#115E59] p-4 border border-white/10 shadow-md flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase text-white/80">Stocked Products</p>
+            <p className="text-2xl font-extrabold mt-1">{stats.totalProducts}</p>
+          </div>
+          <span className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center">
+            <FaCapsules size={17} />
+          </span>
+        </div>
+
+        <div className="animate-card rounded-2xl bg-gradient-to-br from-[#4C2AC2] to-[#2F1C6A] p-4 border border-white/10 shadow-md flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase text-white/80">Total Units</p>
+            <p className="text-2xl font-extrabold mt-1">{stats.totalUnits.toLocaleString()}</p>
+          </div>
+          <span className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center">
+            <FaWarehouse size={17} />
+          </span>
+        </div>
+
+        <div className="animate-card rounded-2xl bg-gradient-to-br from-[#C2410C] to-[#7C2D12] p-4 border border-white/10 shadow-md flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase text-white/80">Low Stock (&le;10)</p>
+            <p className="text-2xl font-extrabold mt-1">{stats.lowStock}</p>
+          </div>
+          <span className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center">
+            <FaExclamationTriangle size={17} />
+          </span>
+        </div>
+
+        <div className="animate-card rounded-2xl bg-gradient-to-br from-[#BE123C] to-[#881337] p-4 border border-white/10 shadow-md flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-semibold uppercase text-white/80">Expiring / Expired</p>
+            <p className="text-2xl font-extrabold mt-1">{stats.expiring}</p>
+          </div>
+          <span className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center">
+            <FaClock size={17} />
+          </span>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="no-print animate-card bg-[#17142B]/95 backdrop-blur-sm rounded-2xl border border-white/10 p-4 shadow-xl flex flex-col md:flex-row md:items-center gap-3">
+        <div className="relative flex-1">
+          <FaSearch
+            size={13}
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/45"
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="স্টকের ওষুধ খুঁজুন (নাম, কোম্পানি, জেনেরিক)..."
+            className="input input-bordered input-sm w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 pl-9 rounded-xl h-10"
+          />
+        </div>
+
+        <select
+          value={selectedCompany}
+          onChange={(e) => setSelectedCompany(e.target.value)}
+          className="select select-bordered select-sm bg-[#0E0C1D] border-white/15 text-white rounded-xl h-10 md:w-56"
+        >
+          {companies.map((c) => (
+            <option key={c} value={c}>
+              {c === 'All' ? 'সব কোম্পানি (All)' : c}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={stockFilter}
+          onChange={(e) => setStockFilter(e.target.value)}
+          className="select select-bordered select-sm bg-[#0E0C1D] border-white/15 text-white rounded-xl h-10 md:w-48"
+        >
+          <option value="all">সব স্টক ({medicines.length})</option>
+          <option value="in">স্টকে আছে</option>
+          <option value="low">কম স্টক (&le;10)</option>
+          <option value="out">স্টক শেষ (0)</option>
+          <option value="expiring">মেয়াদ শেষ / শীঘ্রই</option>
+        </select>
+      </div>
+
+      {/* Main Grid: Stock Cards (Left 8 cols) + Invoice Panel (Right 4 cols) */}
+      <div className="no-print grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-8">
+          {filtered.length === 0 ? (
+            <div className="bg-[#17142B]/95 backdrop-blur-sm rounded-2xl border border-white/10 p-12 text-center shadow-xl animate-card">
+              <h2 className="text-lg font-bold text-white">কোনো স্টককৃত ওষুধ পাওয়া যায়নি</h2>
+              <p className="text-sm text-white/60 mt-1">
+                `Medicines` পেজ বা `Admin Dashboard` থেকে ওষুধের দাম ও স্টক সেভ করুন।
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {filtered.map((med, idx) => {
+                const stock = Number(med.stock ?? 0);
+                const isExpired = (() => {
+                  if (!med.expiryDate) return false;
+                  const today = new Date();
+                  today.setHours(0, 0, 0, 0);
+                  const exp = new Date(med.expiryDate);
+                  return !Number.isNaN(exp.getTime()) && exp < today;
+                })();
+
+                return (
+                  <div
+                    key={med._id}
+                    style={{ animationDelay: `${Math.min(idx, 12) * 35}ms` }}
+                    className={`animate-card bg-[#17142B]/95 backdrop-blur-sm rounded-2xl border p-5 shadow-lg hover:shadow-2xl transition-all duration-300 flex flex-col justify-between gap-4 ${
+                      isExpired
+                        ? 'border-rose-500/40'
+                        : 'border-white/10 hover:border-[#8C85FF]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <Link
+                          href={`/product/${med._id}`}
+                          className="text-lg font-bold text-white hover:text-[#A5B4FC] leading-snug"
+                        >
+                          {med.name} {med.mg ? `(${med.mg})` : ''}
+                        </Link>
+                        <span className="badge badge-sm bg-[#673DE6]/30 text-[#C4B5FD] border-none shrink-0">
+                          {med.category || 'Tablet'}
+                        </span>
+                      </div>
+
+                      <p className="text-sm text-white/60 mt-1">{med.genericName || '-'}</p>
+
+                      <div className="mt-3 text-xs text-white/65 space-y-1">
+                        <p>
+                          <span className="font-semibold text-white/90">Company:</span>{' '}
+                          {med.companyName || '-'}
+                        </p>
+                        {med.expiryDate && (
+                          <p>
+                            <span className="font-semibold text-white/90">Expiry:</span>{' '}
+                            <span className={isExpired ? 'text-rose-300 font-bold' : ''}>
+                              {med.expiryDate} {isExpired ? '(Expired)' : ''}
+                            </span>
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 pt-3 border-t border-white/10">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-[10px] text-white/55">দোকানের মূল্য</p>
+                          <span className="text-xl font-extrabold text-emerald-300">
+                            ৳{Number(med.price ?? 0).toFixed(2)}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleStockStep(med, -1)}
+                            className="btn btn-xs bg-[#0E0C1D] text-white border-white/15 hover:border-[#8C85FF]"
+                          >
+                            -
+                          </button>
+                          <span
+                            className={`badge badge-sm font-semibold min-w-[3.5rem] justify-center border-none ${
+                              stock > 10
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : stock > 0
+                                  ? 'bg-amber-500/20 text-amber-300'
+                                  : 'bg-rose-500/20 text-rose-300'
+                            }`}
+                          >
+                            স্টক: {stock}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleStockStep(med, 10)}
+                            className="btn btn-xs bg-[#0E0C1D] text-white border-white/15 hover:border-[#8C85FF]"
+                          >
+                            +10
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={stock <= 0 || isExpired}
+                          onClick={() => addToInvoice(med)}
+                          className="btn btn-sm flex-1 bg-gradient-to-r from-[#5025D1] to-[#673DE6] hover:from-[#673DE6] hover:to-[#8C85FF] text-white border-none rounded-xl font-semibold"
+                        >
+                          {isExpired ? 'মেয়াদ শেষ' : stock <= 0 ? 'স্টক শেষ' : '+ Add to Invoice'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(med._id)}
+                          title="Delete from stock"
+                          className="btn btn-sm btn-ghost text-rose-400 hover:bg-rose-500/15 rounded-xl px-2.5"
+                        >
+                          <FaTrash size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Right: Invoice Panel */}
+        <div className="lg:col-span-4 bg-[#17142B]/95 backdrop-blur-sm rounded-2xl border border-white/10 p-5 shadow-xl sticky top-20 space-y-4 animate-card">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="w-8 h-8 rounded-lg bg-[#673DE6]/25 text-[#A5B4FC] flex items-center justify-center">
+                <FaShoppingCart size={14} />
+              </span>
+              <h2 className="text-lg font-bold text-white">Invoice Bill</h2>
+            </div>
+            <span className="badge bg-[#673DE6]/30 text-[#C4B5FD] border-none">
+              {cart.length} টি
+            </span>
+          </div>
+
+          <div className="space-y-2.5">
+            {cashierOptions.length > 0 && (
+              <div>
+                <label className="block text-[11px] font-semibold text-white/75 mb-1">
+                  Sold By
+                </label>
+                <div className="flex items-center gap-2">
+                  <AvatarCircle
+                    name={selectedCashier?.name}
+                    image={selectedCashier?.image}
+                    size="sm"
+                  />
+                  <select
+                    value={selectedCashierId}
+                    onChange={(e) => setSelectedCashierId(e.target.value)}
+                    className="select select-bordered select-sm w-full bg-[#0E0C1D] border-white/15 text-white rounded-lg"
+                  >
+                    {cashierOptions.map((staff) => (
+                      <option key={staff._id} value={staff._id}>
+                        {staff.name} ({staff.role || 'user'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+
+            <input
+              type="text"
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              placeholder="Customer Name (optional)"
+              className="input input-bordered input-sm w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 rounded-lg"
+            />
+            <select
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value)}
+              className="select select-bordered select-sm w-full bg-[#0E0C1D] border-white/15 text-white rounded-lg"
+            >
+              <option value="Cash">Cash</option>
+              <option value="Card">Card</option>
+              <option value="bKash / Nagad">bKash / Nagad</option>
+            </select>
+          </div>
+
+          {cart.length === 0 ? (
+            <div className="text-center py-8 text-xs text-white/55 border border-dashed border-white/15 rounded-xl bg-[#0E0C1D]/60">
+              ইনভয়েস খালি। কার্ড থেকে &quot;+ Add to Invoice&quot; চাপুন।
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+              {cart.map((item) => (
+                <div
+                  key={item.productId}
+                  className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-white/10 bg-[#1F1B38] text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-white truncate">{item.name}</p>
+                    <p className="text-white/60">
+                      ৳{item.price} × {item.qty} = ৳{item.price * item.qty}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => updateCartQty(item.productId, -1)}
+                      className="btn btn-xs bg-[#0E0C1D] text-white border-white/15"
+                    >
+                      -
+                    </button>
+                    <span className="w-6 text-center font-bold">{item.qty}</span>
+                    <button
+                      type="button"
+                      onClick={() => updateCartQty(item.productId, 1)}
+                      className="btn btn-xs bg-[#0E0C1D] text-white border-white/15"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="border-t border-white/10 pt-3 space-y-2 text-xs">
+            <div className="flex justify-between text-white/65">
+              <span>Subtotal</span>
+              <span className="text-white font-medium">৳{subtotal.toFixed(2)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-white/65">
+              <span>Discount (৳)</span>
+              <input
+                type="number"
+                min={0}
+                value={discount}
+                onChange={(e) => setDiscount(e.target.value)}
+                className="input input-bordered input-xs w-24 text-right bg-[#0E0C1D] border-white/15 text-white rounded-lg"
+              />
+            </div>
+            <div className="flex justify-between text-base font-bold pt-2 border-t border-white/10 text-white">
+              <span>Total</span>
+              <span className="text-emerald-300">৳{total.toFixed(2)}</span>
+            </div>
+
+            <button
+              type="button"
+              disabled={cart.length === 0 || processingSale}
+              onClick={handleCheckout}
+              className="btn w-full bg-gradient-to-r from-[#5025D1] to-[#673DE6] hover:from-[#673DE6] hover:to-[#8C85FF] text-white border-none rounded-xl font-semibold"
+            >
+              {processingSale ? 'Processing...' : 'Complete Sale & Print'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Printable Invoice */}
+      {lastInvoice && (
+        <div
+          id="printable-invoice"
+          className="bg-[#17142B] border border-white/10 rounded-2xl p-6 shadow-xl text-white animate-card"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-4 pb-3 border-b border-white/10">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#A5B4FC]">
+                {shopName}
+              </p>
+              <h3 className="font-bold text-lg text-white">Invoice: {lastInvoice.invoiceNo}</h3>
+              <p className="text-xs text-white/60 mt-0.5">
+                Customer: {lastInvoice.customerName} • Payment: {lastInvoice.paymentMethod}
+                {lastInvoice.cashierName ? ` • Sold By: ${lastInvoice.cashierName}` : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="no-print btn btn-sm bg-[#673DE6] text-white hover:bg-[#5025D1] border-none rounded-lg"
+            >
+              <FaPrint size={13} />
+              Print Receipt
+            </button>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="table table-sm text-white/90">
+              <thead className="bg-[#1F1B38] text-white/80">
+                <tr>
+                  <th>Medicine</th>
+                  <th>Qty</th>
+                  <th>Price</th>
+                  <th className="text-right">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lastInvoice.items.map((item, idx) => (
+                  <tr key={idx} className="border-white/10">
+                    <td>{item.name}</td>
+                    <td>{item.qty}</td>
+                    <td>৳{item.price}</td>
+                    <td className="text-right font-medium">৳{item.lineTotal}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="text-right font-bold mt-3 text-[#A5B4FC]">
+            Net Paid: ৳{Number(lastInvoice.total).toFixed(2)}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default StockMedicinesClient;

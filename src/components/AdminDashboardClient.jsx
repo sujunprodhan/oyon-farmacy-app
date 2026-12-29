@@ -11,7 +11,6 @@ import {
   FaCapsules,
   FaCashRegister,
   FaClock,
-  FaCloudDownloadAlt,
   FaComments,
   FaEdit,
   FaExclamationTriangle,
@@ -30,15 +29,9 @@ import {
 import {
   addMedicine,
   adjustMedicineStock,
-  bulkImportMedicines,
   deleteMedicine,
   updateMedicine,
 } from '@/actions/server/medicine';
-import {
-  linkProductToOushodhUuid,
-  searchOushodhMedicines,
-  syncOushodhPrices,
-} from '@/actions/server/oushodh';
 import { deleteUser, updateMyProfile, updateUserRole } from '@/actions/server/auth';
 import {
   addShopEmployee,
@@ -138,19 +131,6 @@ const AdminDashboardClient = ({
   const [showTopSearchResults, setShowTopSearchResults] = useState(false);
   const topSearchRef = useRef(null);
 
-  const [apiQuery, setApiQuery] = useState('');
-  const [apiResults, setApiResults] = useState([]);
-  const [apiLoading, setApiLoading] = useState(false);
-  const [apiError, setApiError] = useState('');
-
-  const [oushodhTargetMed, setOushodhTargetMed] = useState(null);
-  const [oushodhQuery, setOushodhQuery] = useState('');
-  const [oushodhResults, setOushodhResults] = useState([]);
-  const [oushodhTotal, setOushodhTotal] = useState(0);
-  const [oushodhLoading, setOushodhLoading] = useState(false);
-  const [oushodhError, setOushodhError] = useState('');
-  const [syncingPrices, setSyncingPrices] = useState(false);
-
   useEffect(() => {
     const updateClock = () => {
       const now = new Date();
@@ -179,49 +159,6 @@ const AdminDashboardClient = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
-
-  useEffect(() => {
-    if (!oushodhTargetMed) return;
-    const q = oushodhQuery.trim();
-    if (q.length < 2) {
-      return;
-    }
-
-    const timer = setTimeout(async () => {
-      setOushodhLoading(true);
-      setOushodhError('');
-      const res = await searchOushodhMedicines(q);
-      setOushodhLoading(false);
-      if (!res.ok) {
-        setOushodhResults([]);
-        setOushodhTotal(0);
-        setOushodhError(res.message || 'Medicine data is not available now.');
-        return;
-      }
-      setOushodhResults(res.items || []);
-      setOushodhTotal(res.total || 0);
-    }, 250);
-
-    return () => clearTimeout(timer);
-  }, [oushodhQuery, oushodhTargetMed]);
-
-  const handleLinkOushodh = async (uuid) => {
-    if (!oushodhTargetMed) return;
-    const res = await linkProductToOushodhUuid(oushodhTargetMed._id, uuid);
-    if (!res.ok) {
-      toast.error('Link failed', res.message);
-      return;
-    }
-    setMedicines((prev) =>
-      prev.map((m) =>
-        m._id === oushodhTargetMed._id ? { ...m, oushodhUuid: res.oushodhUuid } : m
-      )
-    );
-    toast.success('Oushodh Linked', `${oushodhTargetMed.name} linked to ${res.oushodhUuid}`);
-    setOushodhTargetMed(null);
-    setOushodhQuery('');
-    setOushodhResults([]);
-  };
 
   useEffect(() => {
     let active = true;
@@ -295,43 +232,6 @@ const AdminDashboardClient = ({
     });
   }, [medicines, search, selectedCompany]);
 
-  const handleSyncOushodhPrices = async (targetIds) => {
-    const ids =
-      targetIds && targetIds.length > 0
-        ? targetIds
-        : filteredMedicines.filter((m) => m.oushodhUuid).slice(0, 10).map((m) => m._id);
-
-    if (ids.length === 0) {
-      toast.info('No linked medicines', 'Link medicines with Oushodh UUID first.');
-      return;
-    }
-
-    setSyncingPrices(true);
-    const res = await syncOushodhPrices(ids);
-    setSyncingPrices(false);
-
-    if (!res.ok) {
-      toast.error('Price sync failed', res.message);
-      return;
-    }
-
-    if (res.updated.length > 0) {
-      const updatedMap = new Map(res.updated.map((u) => [u._id, u]));
-      setMedicines((prev) =>
-        prev.map((m) => {
-          const u = updatedMap.get(m._id);
-          return u ? { ...m, price: u.newPrice, oushodhUuid: u.oushodhUuid } : m;
-        })
-      );
-      toast.success(
-        'Prices synced from Oushodh',
-        `${res.updated.length} medicine price(s) updated.`
-      );
-    } else {
-      toast.info('Prices up to date', 'No price changes found on Oushodh.');
-    }
-  };
-
   const { expiredMedicines, expiringSoonMedicines } = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -389,90 +289,6 @@ const AdminDashboardClient = ({
     setForm((prev) => ({ ...prev, category: clean }));
     setNewCategory('');
     setAddingCategory(false);
-  };
-
-  const handleApiSearch = async (e) => {
-    e.preventDefault();
-    if (apiQuery.trim().length < 2) {
-      setApiError('কমপক্ষে ২টি অক্ষর লিখুন (যেমন: napa, seclo)।');
-      return;
-    }
-    setApiLoading(true);
-    setApiError('');
-    const res = await searchOushodhMedicines(apiQuery);
-    setApiLoading(false);
-    if (!res.ok) {
-      setApiError(res.message || 'Medicine data is not available now.');
-      setApiResults([]);
-      return;
-    }
-    const mapped = (res.items || []).map((item) => ({
-      name: item.product_name,
-      companyName: item.manufacturer_name === 'Not available' ? '' : item.manufacturer_name,
-      genericName: item.generic_name === 'Not available' ? '' : item.generic_name,
-      category: item.category || 'Tablet',
-      mg: '',
-      unit: 'Pcs',
-      price: Number(item.price || 0),
-      oushodhUuid: item.uuid,
-    }));
-    setApiResults(mapped);
-    if (mapped.length === 0) {
-      setApiError('No medicines matched your query in Oushodh.');
-    }
-  };
-
-  const handleImportFromApi = (item) => {
-    if (item.companyName) {
-      setCustomCompanies((prev) =>
-        prev.includes(item.companyName) ? prev : [...prev, item.companyName]
-      );
-    }
-    if (item.category) {
-      setCustomCategories((prev) =>
-        prev.includes(item.category) ? prev : [...prev, item.category]
-      );
-    }
-    setEditingId(null);
-    setForm({
-      name: item.name || '',
-      companyName: item.companyName || '',
-      genericName: item.genericName || '',
-      category: item.category || 'Tablet',
-      mg: item.mg || '',
-      unit: item.unit || 'Pcs',
-      price: item.price ? String(item.price) : '',
-      stock: '50',
-      expiryDate: '',
-      oushodhUuid: item.oushodhUuid || '',
-    });
-    toast.info('Imported to form', `${item.name} loaded into Add Medicine form.`);
-    jumpTo('sec-add-medicine', 'add-medicine');
-  };
-
-  const handleSaveOneFromApi = async (item) => {
-    const res = await bulkImportMedicines([item], 50);
-    console.log('Saved 1 Medicine to MongoDB:', res);
-    if (!res.ok) {
-      toast.error('Save failed', res.message);
-      return;
-    }
-    setMedicines((prev) => [...res.inserted, ...prev]);
-    toast.success('Saved to MongoDB', `${item.name} added to stock (50 pcs).`);
-  };
-
-  const handleSaveAllFromApi = async () => {
-    if (apiResults.length === 0) return;
-    setApiLoading(true);
-    const res = await bulkImportMedicines(apiResults, 50);
-    console.log('Saved All Medicines to MongoDB:', res);
-    setApiLoading(false);
-    if (!res.ok) {
-      toast.error('Import failed', res.message);
-      return;
-    }
-    setMedicines((prev) => [...res.inserted, ...prev]);
-    toast.success('Bulk Import Complete', res.message);
   };
 
   const handleSubmitMedicine = async (e) => {
@@ -768,7 +584,6 @@ const AdminDashboardClient = ({
 
   const navLinks = [
     { key: 'overview', label: 'Main Dashboard', target: 'sec-overview', icon: FaTachometerAlt },
-    { key: 'api-import', label: 'Medicine API Import', target: 'sec-api-import', icon: FaCloudDownloadAlt },
     { key: 'add-medicine', label: 'Add Medicine', target: 'sec-add-medicine', icon: FaBoxOpen },
     { key: 'stocks', label: 'Product Stocks', target: 'sec-stocks', icon: FaCapsules },
     { key: 'expired', label: 'Expired & Expiring', target: 'sec-expired', icon: FaClock },
@@ -1049,112 +864,6 @@ const AdminDashboardClient = ({
           <AdminSalesCharts sales={sales} users={users} employees={employees} />
 
           <div
-            id="sec-api-import"
-            className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-white/10 p-6 shadow-xl"
-          >
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
-              <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-xl bg-[#673DE6]/25 text-[#A5B4FC] flex items-center justify-center">
-                  <FaCloudDownloadAlt size={17} />
-                </span>
-                <div>
-                  <h2 className="text-lg font-bold text-white">
-                    BD Medicine API Search &amp; Import
-                  </h2>
-                  <p className="text-xs text-white/60">
-                    Search medicines from your connected API and import directly into your stock
-                    form
-                  </p>
-                </div>
-              </div>
-
-              <form onSubmit={handleApiSearch} className="flex items-center gap-2 w-full md:w-auto">
-                <input
-                  type="text"
-                  value={apiQuery}
-                  onChange={(e) => setApiQuery(e.target.value)}
-                  placeholder="Search API (e.g. Napa, Seclo)..."
-                  className="input input-bordered input-sm bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-lg w-full md:w-64"
-                />
-                <button
-                  type="submit"
-                  disabled={apiLoading}
-                  className="btn btn-sm bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-lg shrink-0"
-                >
-                  {apiLoading ? 'Searching...' : 'Search API'}
-                </button>
-              </form>
-            </div>
-
-            {apiError && (
-              <div className="rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 px-4 py-2 text-xs mb-3">
-                {apiError}
-              </div>
-            )}
-
-            {apiResults.length > 0 && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-[#A5B4FC]">
-                    Found {apiResults.length} medicine(s) from API
-                  </p>
-                  <button
-                    type="button"
-                    disabled={apiLoading}
-                    onClick={handleSaveAllFromApi}
-                    className="btn btn-xs bg-[#00B090] hover:bg-[#00967a] text-white border-none rounded-lg px-3"
-                  >
-                    + Save All ({apiResults.length}) to MongoDB
-                  </button>
-                </div>
-                <div className="overflow-x-auto max-h-64">
-                  <table className="table table-sm text-white/90">
-                    <thead className="bg-[#1F1B38] text-white/80">
-                      <tr>
-                        <th>Medicine</th>
-                        <th>Company</th>
-                        <th>Generic</th>
-                        <th>Category / MG</th>
-                        <th>Price</th>
-                        <th className="text-right">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {apiResults.map((item, idx) => (
-                        <tr key={`${item.name}-${idx}`} className="border-white/10 hover:bg-white/5">
-                          <td className="font-semibold text-white">{item.name}</td>
-                          <td className="text-xs text-white/75">{item.companyName || '-'}</td>
-                          <td className="text-xs text-white/60">{item.genericName || '-'}</td>
-                          <td className="text-xs text-white/75">
-                            {item.category} {item.mg ? `• ${item.mg}` : ''}
-                          </td>
-                          <td className="font-semibold text-[#A5B4FC]">৳{item.price}</td>
-                          <td className="text-right space-x-1 whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => handleSaveOneFromApi(item)}
-                              className="btn btn-xs bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-lg"
-                            >
-                              + Save to DB
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleImportFromApi(item)}
-                              className="btn btn-xs bg-white/10 hover:bg-white/20 text-white border-none rounded-lg"
-                            >
-                              Edit in Form
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div
             id="sec-add-medicine"
             className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-white/10 p-6 shadow-xl"
           >
@@ -1385,14 +1094,6 @@ const AdminDashboardClient = ({
                 Stock &amp; Medicine Management ({filteredMedicines.length})
               </h2>
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <button
-                  type="button"
-                  disabled={syncingPrices}
-                  onClick={() => handleSyncOushodhPrices()}
-                  className="btn btn-sm bg-emerald-600 hover:bg-emerald-500 text-white border-none rounded-lg"
-                >
-                  {syncingPrices ? 'Syncing...' : 'Sync Prices (Oushodh)'}
-                </button>
                 <select
                   value={selectedCompany}
                   onChange={(e) => setSelectedCompany(e.target.value)}
@@ -1509,32 +1210,6 @@ const AdminDashboardClient = ({
                           )}
                         </td>
                         <td className="text-right space-x-1 whitespace-nowrap">
-                          {med.oushodhUuid && (
-                            <button
-                              type="button"
-                              disabled={syncingPrices}
-                              onClick={() => handleSyncOushodhPrices([med._id])}
-                              title="Check & update price from Oushodh"
-                              className="btn btn-xs bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 border-none rounded-lg"
-                            >
-                              Sync ৳
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOushodhTargetMed(med);
-                              setOushodhQuery(med.name || '');
-                              setOushodhError('');
-                            }}
-                            className={`btn btn-xs border-none rounded-lg ${
-                              med.oushodhUuid
-                                ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
-                                : 'bg-[#673DE6]/30 text-[#C4B5FD] hover:bg-[#673DE6]/50'
-                            }`}
-                          >
-                            {med.oushodhUuid ? 'Linked' : 'Link Oushodh'}
-                          </button>
                           <button
                             type="button"
                             onClick={() => handleStartEdit(med)}
@@ -2134,100 +1809,6 @@ const AdminDashboardClient = ({
               )}
             </div>
           </div>
-
-          {oushodhTargetMed && (
-            <div
-              onClick={() => setOushodhTargetMed(null)}
-              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-start sm:items-center justify-center p-4 pt-20 sm:pt-6 overflow-y-auto"
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-xl bg-[#17142B] border border-white/15 rounded-3xl shadow-2xl p-6 space-y-4 text-white my-auto"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="text-lg font-bold">
-                      Link Oushodh Medicine: {oushodhTargetMed.name}
-                    </h3>
-                    <p className="text-xs text-white/60">
-                      Search Oushodh (2+ letters, 250ms debounce) and save its UUID to this product.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setOushodhTargetMed(null)}
-                    className="btn btn-xs btn-circle bg-white/10 border-none text-white"
-                  >
-                    <FaTimes />
-                  </button>
-                </div>
-
-                {oushodhTargetMed.oushodhUuid && (
-                  <div className="text-xs bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 rounded-xl px-3 py-2">
-                    Current UUID: <span className="font-mono">{oushodhTargetMed.oushodhUuid}</span>
-                  </div>
-                )}
-
-                <input
-                  type="text"
-                  value={oushodhQuery}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setOushodhQuery(val);
-                    if (val.trim().length < 2) {
-                      setOushodhResults([]);
-                      setOushodhTotal(0);
-                      setOushodhError('');
-                    }
-                  }}
-                  placeholder="Type at least 2 letters (e.g. napa)..."
-                  className="input input-bordered w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 rounded-xl"
-                />
-
-                {oushodhError && (
-                  <div className="text-xs bg-amber-500/15 border border-amber-500/30 text-amber-300 rounded-xl px-3 py-2">
-                    {oushodhError}
-                  </div>
-                )}
-
-                {oushodhLoading ? (
-                  <p className="text-xs text-white/60">Searching Oushodh...</p>
-                ) : (
-                  oushodhResults.length > 0 && (
-                    <div className="space-y-2">
-                      <p className="text-xs text-white/60">
-                        Showing {oushodhResults.length} of {oushodhTotal} matches
-                      </p>
-                      <div className="max-h-64 overflow-y-auto divide-y divide-white/10 border border-white/10 rounded-xl">
-                        {oushodhResults.map((item) => (
-                          <div
-                            key={item.uuid}
-                            className="p-3 flex items-center justify-between gap-3 hover:bg-white/5"
-                          >
-                            <div className="min-w-0">
-                              <p className="text-sm font-bold text-white truncate">
-                                {item.product_name}
-                              </p>
-                              <p className="text-xs text-white/60 truncate">
-                                {item.generic_name} • {item.manufacturer_name}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => handleLinkOushodh(item.uuid)}
-                              className="btn btn-xs bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-lg shrink-0"
-                            >
-                              Link UUID
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )
-                )}
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </div>

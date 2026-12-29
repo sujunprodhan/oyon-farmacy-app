@@ -25,6 +25,12 @@ const Navbar = () => {
   const navItems = [
     { name: 'Home', href: '/' },
     { name: 'Medicines', href: '/product' },
+    ...(session?.user?.role === 'admin'
+      ? [
+          { name: 'Stock Medicines', href: '/stock' },
+          { name: 'Short List', href: '/short-list' },
+        ]
+      : []),
     { name: 'Home Delivery', href: '/order' },
     { name: 'POS Billing', href: '/pos' },
     { name: 'Dashboard', href: '/dashboard' },

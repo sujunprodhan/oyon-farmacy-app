@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
@@ -18,6 +18,7 @@ import {
   FaWarehouse,
 } from 'react-icons/fa';
 import { updateMedicine } from '@/actions/server/medicine';
+import { searchProducts } from '@/actions/server/product';
 import { useToast } from '@/components/ui/ToastProvider';
 import {
   getCategoryBangla,
@@ -28,16 +29,18 @@ import {
 
 const PAGE_SIZE = 60;
 
-const MedicinesCatalog = ({ shopMedicines = [] }) => {
+const MedicinesCatalog = ({ shopMedicines = [], initialTotal = 0, catalogMeta }) => {
   const { data: session } = useSession();
   const toast = useToast();
   const isAdmin = session?.user?.role === 'admin';
 
   const [medicines, setMedicines] = useState(shopMedicines);
+  const [totalMatches, setTotalMatches] = useState(initialTotal || shopMedicines.length);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedCompany, setSelectedCompany] = useState('All');
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [selectedMedicine, setSelectedMedicine] = useState(null);
 
   const [myPrice, setMyPrice] = useState('');
@@ -45,56 +48,66 @@ const MedicinesCatalog = ({ shopMedicines = [] }) => {
   const [myExpiry, setMyExpiry] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const { allCategories, topCategories } = useMemo(() => {
-    const counts = new Map();
-    medicines.forEach((m) => {
-      const cat = (m.category || 'Tablet').trim();
-      if (cat) counts.set(cat, (counts.get(cat) || 0) + 1);
-    });
-    const sorted = Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .map(([name]) => name);
-    return {
-      allCategories: ['All', ...sorted],
-      topCategories: ['All', ...sorted.slice(0, 8)],
-    };
-  }, [medicines]);
+  const isFirstRender = useRef(true);
+  const reqIdRef = useRef(0);
 
-  const companies = useMemo(() => {
-    const set = new Set();
-    medicines.forEach((m) => {
-      if (m.companyName?.trim()) set.add(m.companyName.trim());
-    });
-    return ['All', ...Array.from(set).sort()];
-  }, [medicines]);
+  const totalCatalogCount = catalogMeta?.totalCount ?? totalMatches;
+  const allCategories = catalogMeta?.allCategories ?? ['All'];
+  const topCategories = catalogMeta?.topCategories ?? ['All'];
+  const companies = catalogMeta?.companies ?? ['All'];
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return medicines.filter((med) => {
-      const matchesCategory =
-        selectedCategory === 'All' ||
-        (med.category || 'Tablet').trim().toLowerCase() === selectedCategory.toLowerCase();
-      if (!matchesCategory) return false;
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
 
-      const matchesCompany =
-        selectedCompany === 'All' ||
-        (med.companyName || '').trim().toLowerCase() === selectedCompany.toLowerCase();
-      if (!matchesCompany) return false;
+    const currentReq = ++reqIdRef.current;
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const res = await searchProducts({
+          q: search,
+          category: selectedCategory,
+          company: selectedCompany,
+          skip: 0,
+          limit: PAGE_SIZE,
+        });
+        if (currentReq === reqIdRef.current && res?.ok) {
+          setMedicines(res.items || []);
+          setTotalMatches(res.total || 0);
+        }
+      } finally {
+        if (currentReq === reqIdRef.current) {
+          setLoading(false);
+        }
+      }
+    }, 250);
 
-      if (!q) return true;
-      return (
-        med.name?.toLowerCase().includes(q) ||
-        med.title?.toLowerCase().includes(q) ||
-        med.companyName?.toLowerCase().includes(q) ||
-        med.genericName?.toLowerCase().includes(q) ||
-        med.mg?.toLowerCase().includes(q) ||
-        med.indication?.toLowerCase().includes(q) ||
-        med.drugClass?.toLowerCase().includes(q)
-      );
-    });
-  }, [medicines, search, selectedCategory, selectedCompany]);
+    return () => clearTimeout(timer);
+  }, [search, selectedCategory, selectedCompany]);
 
-  const visibleMedicines = filtered.slice(0, visibleCount);
+  const handleLoadMore = async () => {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await searchProducts({
+        q: search,
+        category: selectedCategory,
+        company: selectedCompany,
+        skip: medicines.length,
+        limit: PAGE_SIZE,
+      });
+      if (res?.ok && res.items?.length) {
+        setMedicines((prev) => [...prev, ...res.items]);
+        setTotalMatches(res.total || totalMatches);
+      }
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const visibleMedicines = medicines;
 
   const openMedicineModal = (med) => {
     setSelectedMedicine(med);
@@ -143,7 +156,7 @@ const MedicinesCatalog = ({ shopMedicines = [] }) => {
             Medicine Directory
           </span>
           <h1 className="text-2xl font-bold mt-2">
-            All Medicines ({medicines.length.toLocaleString()})
+            All Medicines ({totalCatalogCount.toLocaleString()})
           </h1>
           <p className="text-sm text-white/80">
             যেকোনো ওষুধে ক্লিক করলে বাংলায় বিস্তারিত তথ্য দেখতে পারবেন।
@@ -169,7 +182,6 @@ const MedicinesCatalog = ({ shopMedicines = [] }) => {
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
-                setVisibleCount(PAGE_SIZE);
               }}
               placeholder="ওষুধের নাম, কোম্পানি, জেনেরিক, mg দিয়ে খুঁজুন..."
               className="input input-bordered input-sm w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none pl-9 rounded-xl h-10"
@@ -180,7 +192,6 @@ const MedicinesCatalog = ({ shopMedicines = [] }) => {
             value={selectedCategory}
             onChange={(e) => {
               setSelectedCategory(e.target.value);
-              setVisibleCount(PAGE_SIZE);
             }}
             className="select select-bordered select-sm bg-[#0E0C1D] border-white/15 text-white focus:border-[#8C85FF] focus:outline-none rounded-xl h-10 md:w-52"
           >
@@ -195,7 +206,6 @@ const MedicinesCatalog = ({ shopMedicines = [] }) => {
             value={selectedCompany}
             onChange={(e) => {
               setSelectedCompany(e.target.value);
-              setVisibleCount(PAGE_SIZE);
             }}
             className="select select-bordered select-sm bg-[#0E0C1D] border-white/15 text-white focus:border-[#8C85FF] focus:outline-none rounded-xl h-10 md:w-56"
           >
@@ -216,7 +226,6 @@ const MedicinesCatalog = ({ shopMedicines = [] }) => {
                 type="button"
                 onClick={() => {
                   setSelectedCategory(cat);
-                  setVisibleCount(PAGE_SIZE);
                 }}
                 className={`btn btn-xs rounded-lg border-none px-3 h-7 ${
                   active
@@ -231,7 +240,12 @@ const MedicinesCatalog = ({ shopMedicines = [] }) => {
         </div>
       </div>
 
-      {filtered.length === 0 ? (
+      {loading ? (
+        <div className="bg-[#17142B]/95 backdrop-blur-sm rounded-2xl border border-white/10 p-12 text-center shadow-xl">
+          <span className="loading loading-spinner loading-md text-[#8C85FF]" />
+          <p className="text-sm text-white/70 mt-2">ওষুধ খোঁজা হচ্ছে...</p>
+        </div>
+      ) : visibleMedicines.length === 0 ? (
         <div className="bg-[#17142B]/95 backdrop-blur-sm rounded-2xl border border-white/10 p-12 text-center shadow-xl animate-card">
           <div className="w-12 h-12 rounded-2xl bg-[#673DE6]/25 text-[#A5B4FC] flex items-center justify-center mx-auto mb-3">
             <FaCapsules size={22} />
@@ -246,7 +260,7 @@ const MedicinesCatalog = ({ shopMedicines = [] }) => {
           <div className="flex items-center justify-between text-xs font-medium text-white/70 px-1">
             <span>
               দেখানো হচ্ছে {visibleMedicines.length.toLocaleString()} /{' '}
-              {filtered.length.toLocaleString()} টি ওষুধ
+              {totalMatches.toLocaleString()} টি ওষুধ
             </span>
           </div>
 
@@ -321,14 +335,17 @@ const MedicinesCatalog = ({ shopMedicines = [] }) => {
             })}
           </div>
 
-          {visibleCount < filtered.length && (
+          {visibleMedicines.length < totalMatches && (
             <div className="flex justify-center pt-2">
               <button
                 type="button"
-                onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                disabled={loadingMore}
+                onClick={handleLoadMore}
                 className="btn bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-xl px-8 font-semibold"
               >
-                আরও দেখুন ({(filtered.length - visibleCount).toLocaleString()} টি বাকি)
+                {loadingMore
+                  ? 'লোড হচ্ছে...'
+                  : `আরও দেখুন (${(totalMatches - visibleMedicines.length).toLocaleString()} টি বাকি)`}
               </button>
             </div>
           )}

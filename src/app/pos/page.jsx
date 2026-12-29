@@ -18,6 +18,9 @@ async function PosContent() {
   if (!session?.user) {
     redirect('/login');
   }
+  if (session.user.role !== 'admin') {
+    redirect('/dashboard');
+  }
 
   const [medicines, shopEmployees, userStaff] = await Promise.all([
     getProduct(),

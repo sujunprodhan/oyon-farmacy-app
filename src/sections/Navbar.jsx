@@ -1,19 +1,64 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
-import { FaCashRegister, FaChevronDown, FaSignOutAlt, FaTachometerAlt, FaUserShield } from 'react-icons/fa';
+import {
+  FaBell,
+  FaCashRegister,
+  FaChevronDown,
+  FaSignOutAlt,
+  FaTachometerAlt,
+  FaUserShield,
+} from 'react-icons/fa';
+import { getAllChatThreads } from '@/actions/server/chat';
 import BrandLogo from '@/components/BrandLogo';
 import AvatarCircle from '@/components/ui/AvatarCircle';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/ToastProvider';
+import { playNotificationSound } from '@/lib/posSound';
 
 const Navbar = () => {
   const { data: session, status } = useSession();
   const pathname = usePathname();
   const router = useRouter();
   const toast = useToast();
+  const isAdmin = session?.user?.role === 'admin';
+  const [unreadThreads, setUnreadThreads] = useState([]);
+  const prevUnreadCountRef = useRef(0);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    let active = true;
+
+    const loadUnread = async () => {
+      const threads = await getAllChatThreads();
+      if (!active || !Array.isArray(threads)) return;
+      const pending = threads.filter((t) => {
+        const last = t.messages?.[t.messages.length - 1];
+        return last && last.senderRole === 'customer';
+      });
+      if (pending.length > prevUnreadCountRef.current && prevUnreadCountRef.current >= 0) {
+        if (pending.length > 0 && prevUnreadCountRef.current !== pending.length) {
+          playNotificationSound();
+        }
+      }
+      prevUnreadCountRef.current = pending.length;
+      setUnreadThreads(pending);
+    };
+
+    loadUnread();
+    const timer = setInterval(loadUnread, 15000);
+    const onReplied = () => loadUnread();
+    window.addEventListener('oyon-chat-replied', onReplied);
+
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('oyon-chat-replied', onReplied);
+    };
+  }, [isAdmin]);
 
   const handleLogout = async () => {
     await signOut({ redirect: false });
@@ -29,10 +74,10 @@ const Navbar = () => {
       ? [
           { name: 'Stock Medicines', href: '/stock' },
           { name: 'Short List', href: '/short-list' },
+          { name: 'POS Billing', href: '/pos' },
         ]
       : []),
     { name: 'Home Delivery', href: '/order' },
-    { name: 'POS Billing', href: '/pos' },
     { name: 'Dashboard', href: '/dashboard' },
   ];
 
@@ -66,6 +111,69 @@ const Navbar = () => {
         </div>
 
         <div className="navbar-end gap-2">
+          {isAdmin && (
+            <div className="dropdown dropdown-end">
+              <div
+                tabIndex={0}
+                role="button"
+                aria-label="Notifications"
+                className="btn btn-ghost btn-sm btn-circle relative text-white hover:bg-white/10"
+              >
+                <FaBell size={16} />
+                {unreadThreads.length > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow">
+                    {unreadThreads.length}
+                  </span>
+                )}
+              </div>
+
+              <div
+                tabIndex={0}
+                className="dropdown-content bg-[#1B1734] rounded-2xl z-30 mt-3 w-72 p-3 shadow-2xl border border-white/10 text-white space-y-2"
+              >
+                <div className="flex items-center justify-between pb-2 border-b border-white/10">
+                  <span className="text-xs font-bold">Customer Messages</span>
+                  <span className="badge badge-xs bg-[#673DE6] text-white border-none">
+                    {unreadThreads.length} Unread
+                  </span>
+                </div>
+
+                {unreadThreads.length === 0 ? (
+                  <p className="text-xs text-white/55 text-center py-4">
+                    কোনো নতুন মেসেজ নেই।
+                  </p>
+                ) : (
+                  <div className="max-h-64 overflow-y-auto space-y-1.5">
+                    {unreadThreads.map((t) => {
+                      const lastMsg = t.messages?.[t.messages.length - 1];
+                      return (
+                        <Link
+                          key={t.sessionKey}
+                          href={`/dashboard?chat=${encodeURIComponent(t.sessionKey)}#sec-chats`}
+                          className="block rounded-xl bg-[#0E0C1D] hover:bg-white/10 border border-white/10 p-2.5 transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-[#C4B5FD] truncate">
+                              {t.customerName}
+                            </span>
+                            {t.customerPhone && (
+                              <span className="text-[10px] text-white/55 shrink-0">
+                                {t.customerPhone}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-white/80 truncate mt-0.5">
+                            {lastMsg?.message}
+                          </p>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {status === 'loading' ? (
             <div className="flex items-center gap-2">
               <Skeleton className="h-8 w-24 rounded-full" />
@@ -137,15 +245,17 @@ const Navbar = () => {
                   </li>
                 )}
 
-                <li>
-                  <Link
-                    href="/pos"
-                    className="text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white rounded-xl"
-                  >
-                    <FaCashRegister size={14} className="text-[#8C85FF]" />
-                    POS Billing
-                  </Link>
-                </li>
+                {isAdmin && (
+                  <li>
+                    <Link
+                      href="/pos"
+                      className="text-sm font-medium text-white/85 hover:bg-white/10 hover:text-white rounded-xl"
+                    >
+                      <FaCashRegister size={14} className="text-[#8C85FF]" />
+                      POS Billing
+                    </Link>
+                  </li>
+                )}
 
                 <li className="mt-1 pt-1 border-t border-white/10">
                   <button

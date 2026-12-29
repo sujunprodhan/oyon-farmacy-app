@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
-import { getProduct } from '@/actions/server/product';
+import { getCatalogMeta, searchProducts } from '@/actions/server/product';
 import ShortListClient from '@/components/ShortListClient';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
 
@@ -20,8 +20,17 @@ async function ShortListContent() {
     redirect('/dashboard');
   }
 
-  const products = await getProduct();
-  return <ShortListClient initialMedicines={products || []} />;
+  const [res, meta] = await Promise.all([
+    searchProducts({ limit: 40 }),
+    getCatalogMeta(),
+  ]);
+  return (
+    <ShortListClient
+      initialMedicines={res?.items || []}
+      initialTotal={res?.total || 0}
+      catalogMeta={meta}
+    />
+  );
 }
 
 export default function ShortListPage() {

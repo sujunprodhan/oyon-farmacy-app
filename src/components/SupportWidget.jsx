@@ -10,6 +10,7 @@ import {
   FaWhatsapp,
 } from 'react-icons/fa';
 import { getMyChatMessages, saveChatCustomer, sendChatMessage } from '@/actions/server/chat';
+import { playChatClickSound, playNotificationSound } from '@/lib/posSound';
 
 const WHATSAPP_NUMBER =
   process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '8801711191200';
@@ -25,6 +26,7 @@ const SupportWidget = () => {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const bottomRef = useRef(null);
+  const prevAdminMsgCountRef = useRef(0);
 
   const initChatIdentity = () => {
     if (typeof window === 'undefined') return;
@@ -52,7 +54,13 @@ const SupportWidget = () => {
     let active = true;
     const load = async () => {
       const list = await getMyChatMessages(sessionKey);
-      if (active) setMessages(list);
+      if (!active) return;
+      const adminCount = list.filter((m) => m.senderRole === 'admin').length;
+      if (adminCount > prevAdminMsgCountRef.current && prevAdminMsgCountRef.current > 0) {
+        playNotificationSound();
+      }
+      prevAdminMsgCountRef.current = adminCount;
+      setMessages(list);
     };
     load();
     const timer = setInterval(load, 5000);
@@ -241,6 +249,7 @@ const SupportWidget = () => {
           href={whatsappUrl}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={() => playChatClickSound()}
           title="Connect on WhatsApp"
           className="btn btn-circle bg-emerald-500 hover:bg-emerald-400 text-white border-none shadow-lg hover:scale-105 transition-transform"
         >
@@ -249,6 +258,7 @@ const SupportWidget = () => {
         <button
           type="button"
           onClick={() => {
+            playChatClickSound();
             initChatIdentity();
             setChatOpen((prev) => !prev);
           }}

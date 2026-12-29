@@ -35,10 +35,10 @@ const UserDashboardClient = ({ user, initialMedicines = [], initialSales = [] })
           </p>
         </div>
         <Link
-          href="/pos"
+          href={user.role === 'admin' ? '/pos' : '/product'}
           className="btn bg-white text-[#2F1C6A] hover:bg-[#F4F5FF] border-none rounded-xl font-semibold px-5 shrink-0 shadow-md"
         >
-          Start POS Billing
+          {user.role === 'admin' ? 'Start POS Billing' : 'Browse Medicines'}
         </Link>
       </div>
 

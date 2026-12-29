@@ -1,12 +1,21 @@
 import { connection } from 'next/server';
-import { getProduct } from '@/actions/server/product';
+import { getCatalogMeta, searchProducts } from '@/actions/server/product';
 import MedicinesCatalog from '@/components/MedicinesCatalog';
 
 const Products = async () => {
   await connection();
-  const products = await getProduct();
+  const [res, meta] = await Promise.all([
+    searchProducts({ limit: 60 }),
+    getCatalogMeta(),
+  ]);
 
-  return <MedicinesCatalog shopMedicines={products || []} />;
+  return (
+    <MedicinesCatalog
+      shopMedicines={res?.items || []}
+      initialTotal={res?.total || 0}
+      catalogMeta={meta}
+    />
+  );
 };
 
 export default Products;

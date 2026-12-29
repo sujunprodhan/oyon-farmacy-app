@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FaBuilding,
   FaClipboardList,
@@ -10,14 +10,20 @@ import {
   FaSearch,
   FaTrash,
 } from 'react-icons/fa';
+import { searchProducts } from '@/actions/server/product';
 
 const PAGE_SIZE = 40;
 
-const ShortListClient = ({ initialMedicines = [] }) => {
+const ShortListClient = ({ initialMedicines = [], initialTotal = 0, catalogMeta }) => {
+  const [medicines, setMedicines] = useState(initialMedicines);
+  const [totalMatches, setTotalMatches] = useState(initialTotal || initialMedicines.length);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedCompany, setSelectedCompany] = useState('All');
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const isFirstRender = useRef(true);
+  const reqIdRef = useRef(0);
 
   const [shortList, setShortList] = useState(() => {
     if (typeof window === 'undefined') return [];
@@ -38,50 +44,61 @@ const ShortListClient = ({ initialMedicines = [] }) => {
     }
   }, [shortList]);
 
-  const topCategories = useMemo(() => {
-    const counts = new Map();
-    initialMedicines.forEach((m) => {
-      const cat = (m.category || 'Tablet').trim();
-      if (cat) counts.set(cat, (counts.get(cat) || 0) + 1);
-    });
-    const sorted = Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .map(([name]) => name);
-    return ['All', ...sorted.slice(0, 8)];
-  }, [initialMedicines]);
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
 
-  const companies = useMemo(() => {
-    const set = new Set();
-    initialMedicines.forEach((m) => {
-      if (m.companyName?.trim()) set.add(m.companyName.trim());
-    });
-    return ['All', ...Array.from(set).sort()];
-  }, [initialMedicines]);
+    const currentReq = ++reqIdRef.current;
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const res = await searchProducts({
+          q: search,
+          category: selectedCategory,
+          company: selectedCompany,
+          skip: 0,
+          limit: PAGE_SIZE,
+        });
+        if (currentReq === reqIdRef.current && res?.ok) {
+          setMedicines(res.items || []);
+          setTotalMatches(res.total || 0);
+        }
+      } finally {
+        if (currentReq === reqIdRef.current) {
+          setLoading(false);
+        }
+      }
+    }, 250);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return initialMedicines.filter((med) => {
-      const matchesCategory =
-        selectedCategory === 'All' ||
-        (med.category || 'Tablet').trim().toLowerCase() === selectedCategory.toLowerCase();
-      if (!matchesCategory) return false;
+    return () => clearTimeout(timer);
+  }, [search, selectedCategory, selectedCompany]);
 
-      const matchesCompany =
-        selectedCompany === 'All' ||
-        (med.companyName || '').trim().toLowerCase() === selectedCompany.toLowerCase();
-      if (!matchesCompany) return false;
+  const handleLoadMore = async () => {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await searchProducts({
+        q: search,
+        category: selectedCategory,
+        company: selectedCompany,
+        skip: medicines.length,
+        limit: PAGE_SIZE,
+      });
+      if (res?.ok && res.items?.length) {
+        setMedicines((prev) => [...prev, ...res.items]);
+        setTotalMatches(res.total || totalMatches);
+      }
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
-      if (!q) return true;
-      return (
-        med.name?.toLowerCase().includes(q) ||
-        med.companyName?.toLowerCase().includes(q) ||
-        med.genericName?.toLowerCase().includes(q) ||
-        med.mg?.toLowerCase().includes(q)
-      );
-    });
-  }, [initialMedicines, search, selectedCategory, selectedCompany]);
-
-  const visibleMedicines = filtered.slice(0, visibleCount);
+  const totalCatalogCount = catalogMeta?.totalCount ?? totalMatches;
+  const topCategories = catalogMeta?.topCategories ?? ['All'];
+  const companies = catalogMeta?.companies ?? ['All'];
+  const visibleMedicines = medicines;
 
   const addToShortList = (med) => {
     const key = med._id;
@@ -162,7 +179,7 @@ const ShortListClient = ({ initialMedicines = [] }) => {
             Company-Wise Order Sheet
           </span>
           <h1 className="text-2xl font-bold mt-2">
-            Short Medicine List ({initialMedicines.length.toLocaleString()})
+            Short Medicine List ({totalCatalogCount.toLocaleString()})
           </h1>
           <p className="text-sm text-white/80">
             ওষুধগুলো শর্ট লিস্টে যোগ করুন — কোম্পানি অনুযায়ী সাজিয়ে প্রিন্ট বা ডাউনলোড করে কোম্পানির
@@ -204,7 +221,6 @@ const ShortListClient = ({ initialMedicines = [] }) => {
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
-                setVisibleCount(PAGE_SIZE);
               }}
               placeholder="ওষুধের নাম, কোম্পানি, জেনেরিক বা mg দিয়ে খুঁজুন..."
               className="input input-bordered input-sm w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 pl-9 rounded-xl h-10"
@@ -215,7 +231,6 @@ const ShortListClient = ({ initialMedicines = [] }) => {
             value={selectedCompany}
             onChange={(e) => {
               setSelectedCompany(e.target.value);
-              setVisibleCount(PAGE_SIZE);
             }}
             className="select select-bordered select-sm bg-[#0E0C1D] border-white/15 text-white rounded-xl h-10 md:w-64"
           >
@@ -236,7 +251,6 @@ const ShortListClient = ({ initialMedicines = [] }) => {
                 type="button"
                 onClick={() => {
                   setSelectedCategory(cat);
-                  setVisibleCount(PAGE_SIZE);
                 }}
                 className={`btn btn-xs rounded-lg border-none px-3 h-7 ${
                   active
@@ -253,7 +267,12 @@ const ShortListClient = ({ initialMedicines = [] }) => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="no-print lg:col-span-7 space-y-4">
-          {filtered.length === 0 ? (
+          {loading ? (
+            <div className="bg-[#17142B]/95 rounded-2xl border border-white/10 p-12 text-center text-sm text-white/65">
+              <span className="loading loading-spinner loading-md text-[#8C85FF]" />
+              <p className="mt-2">ওষুধ খোঁজা হচ্ছে...</p>
+            </div>
+          ) : visibleMedicines.length === 0 ? (
             <div className="bg-[#17142B]/95 rounded-2xl border border-white/10 p-12 text-center text-sm text-white/65">
               কোনো ওষুধ পাওয়া যায়নি।
             </div>
@@ -293,14 +312,17 @@ const ShortListClient = ({ initialMedicines = [] }) => {
                 ))}
               </div>
 
-              {visibleCount < filtered.length && (
+              {visibleMedicines.length < totalMatches && (
                 <div className="flex justify-center pt-2">
                   <button
                     type="button"
-                    onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                    disabled={loadingMore}
+                    onClick={handleLoadMore}
                     className="btn bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-xl px-8 font-semibold"
                   >
-                    আরও দেখুন ({(filtered.length - visibleCount).toLocaleString()} টি বাকি)
+                    {loadingMore
+                      ? 'লোড হচ্ছে...'
+                      : `আরও দেখুন (${(totalMatches - visibleMedicines.length).toLocaleString()} টি বাকি)`}
                   </button>
                 </div>
               )}

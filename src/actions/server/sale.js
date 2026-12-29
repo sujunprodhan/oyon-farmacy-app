@@ -16,8 +16,8 @@ export const createSale = async ({
 }) => {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user) {
-      return { ok: false, message: 'Please log in to complete a sale.' };
+    if (!session?.user || session.user.role !== 'admin') {
+      return { ok: false, message: 'Only admin can complete a sale.' };
     }
 
     if (!Array.isArray(items) || items.length === 0) {
@@ -128,8 +128,8 @@ export const updateSale = async ({
 }) => {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user) {
-      return { ok: false, message: 'Please log in to update an invoice.' };
+    if (!session?.user || session.user.role !== 'admin') {
+      return { ok: false, message: 'Only admin can update an invoice.' };
     }
 
     if (!saleId || saleId.length !== 24) {

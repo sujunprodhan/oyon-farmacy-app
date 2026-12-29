@@ -39,6 +39,7 @@ import {
   updateShopEmployee,
 } from '@/actions/server/employee';
 import { getAllChatThreads, sendChatMessage } from '@/actions/server/chat';
+import { searchProducts } from '@/actions/server/product';
 import { updateHomeDeliveryOrderStatus } from '@/actions/server/order';
 import AdminSalesCharts from '@/components/AdminSalesCharts';
 import AvatarCircle from '@/components/ui/AvatarCircle';
@@ -82,6 +83,9 @@ const DEFAULT_COMPANIES = [
 const AdminDashboardClient = ({
   user,
   initialMedicines = [],
+  initialTotalMedicines,
+  initialLowStockCount,
+  initialExpiringCount,
   initialSales = [],
   initialUsers = [],
   initialEmployees = [],
@@ -168,7 +172,7 @@ const AdminDashboardClient = ({
       setChatThreads(threads);
       setActiveChatKey((prev) => prev || threads[0]?.sessionKey || '');
     };
-    const interval = setInterval(pollChats, 5000);
+    const interval = setInterval(pollChats, 15000);
     return () => {
       active = false;
       clearInterval(interval);
@@ -211,26 +215,34 @@ const AdminDashboardClient = ({
     [existingCompanies, customCompanies]
   );
 
+  const [searchedMedicines, setSearchedMedicines] = useState(null);
+  const searchReqIdRef = useRef(0);
+
+  useEffect(() => {
+    const q = search.trim();
+    if (!q && selectedCompany === 'All') {
+      const resetTimer = setTimeout(() => setSearchedMedicines(null), 0);
+      return () => clearTimeout(resetTimer);
+    }
+    const currentReq = ++searchReqIdRef.current;
+    const timer = setTimeout(async () => {
+      const res = await searchProducts({
+        q,
+        company: selectedCompany,
+        skip: 0,
+        limit: 100,
+      });
+      if (currentReq === searchReqIdRef.current && res?.ok) {
+        setSearchedMedicines(res.items || []);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search, selectedCompany]);
+
   const filteredMedicines = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return medicines.filter((m) => {
-      const matchesCompany =
-        selectedCompany === 'All' ||
-        (m.companyName || '').trim().toLowerCase() === selectedCompany.toLowerCase();
-      if (!matchesCompany) return false;
-      if (!q) return true;
-      return (
-        m.name?.toLowerCase().includes(q) ||
-        m.title?.toLowerCase().includes(q) ||
-        m.companyName?.toLowerCase().includes(q) ||
-        m.genericName?.toLowerCase().includes(q) ||
-        m.category?.toLowerCase().includes(q) ||
-        m.mg?.toLowerCase().includes(q) ||
-        m.indication?.toLowerCase().includes(q) ||
-        m.drugClass?.toLowerCase().includes(q)
-      );
-    });
-  }, [medicines, search, selectedCompany]);
+    if (searchedMedicines !== null) return searchedMedicines;
+    return medicines;
+  }, [medicines, searchedMedicines]);
 
   const { expiredMedicines, expiringSoonMedicines } = useMemo(() => {
     const today = new Date();
@@ -529,6 +541,9 @@ const AdminDashboardClient = ({
       )
     );
     setAdminReply('');
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('oyon-chat-replied'));
+    }
   };
 
   const kpiCards = [
@@ -546,19 +561,19 @@ const AdminDashboardClient = ({
     },
     {
       label: 'TOTAL MEDICINES',
-      value: medicines.length,
+      value: (initialTotalMedicines ?? medicines.length).toLocaleString(),
       icon: FaCapsules,
       gradient: 'from-[#0D9488] to-[#115E59]',
     },
     {
       label: 'LOW STOCK ITEMS',
-      value: lowStockCount,
+      value: (initialLowStockCount ?? lowStockCount).toLocaleString(),
       icon: FaExclamationTriangle,
       gradient: 'from-[#C2410C] to-[#7C2D12]',
     },
     {
       label: 'EXPIRING / EXPIRED',
-      value: expiringCount,
+      value: (initialExpiringCount ?? expiringCount).toLocaleString(),
       icon: FaClock,
       gradient: 'from-[#BE123C] to-[#881337]',
     },
@@ -1519,26 +1534,30 @@ const AdminDashboardClient = ({
                                 {u.role || 'user'}
                               </span>
                             </td>
-                            <td className="text-right space-x-1">
+                            <td className="text-right">
                               {!isSelf ? (
-                                <>
+                                <div className="flex items-center justify-end gap-2">
                                   <button
                                     type="button"
                                     onClick={() => handleToggleRole(u)}
-                                    className="btn btn-ghost btn-xs text-[#A5B4FC] hover:bg-white/10"
+                                    className="btn btn-xs rounded-lg bg-[#673DE6]/25 hover:bg-[#673DE6] text-[#C4B5FD] hover:text-white border-none"
                                   >
                                     {isAdmin ? 'Make User' : 'Make Admin'}
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => handleRemoveUser(u)}
-                                    className="btn btn-ghost btn-xs text-rose-400 hover:bg-rose-500/15"
+                                    className="btn btn-xs rounded-lg bg-rose-500/15 hover:bg-rose-500 text-rose-300 hover:text-white border-none"
                                   >
                                     Remove
                                   </button>
-                                </>
+                                </div>
                               ) : (
-                                <span className="text-xs text-white/45 italic">You</span>
+                                <div className="flex justify-end">
+                                  <span className="badge badge-sm bg-emerald-500/20 text-emerald-300 border-none font-semibold">
+                                    You (Admin)
+                                  </span>
+                                </div>
                               )}
                             </td>
                           </tr>

@@ -1,11 +1,13 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { FaEdit, FaPrint, FaSearch, FaShoppingCart } from 'react-icons/fa';
+import { searchProducts } from '@/actions/server/product';
 import { createSale, updateSale } from '@/actions/server/sale';
 import AvatarCircle from '@/components/ui/AvatarCircle';
 import { useToast } from '@/components/ui/ToastProvider';
+import { playAddBeep, playSuccessSound } from '@/lib/posSound';
 
 const PosTerminal = ({
   initialMedicines = [],
@@ -22,11 +24,13 @@ const PosTerminal = ({
   const [selectedCashierId, setSelectedCashierId] = useState(
     staffList[0]?._id || currentUser?.id || ''
   );
+  const [cashierMenuOpen, setCashierMenuOpen] = useState(false);
   const [discount, setDiscount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [lastInvoice, setLastInvoice] = useState(null);
   const [editingInvoiceId, setEditingInvoiceId] = useState(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const cashierOptions = useMemo(() => {
     if (staffList.length > 0) return staffList;
@@ -41,23 +45,35 @@ const PosTerminal = ({
     [cashierOptions, selectedCashierId, currentUser]
   );
 
+  const [searchedMedicines, setSearchedMedicines] = useState(null);
+  const searchReqIdRef = useRef(0);
+
+  useEffect(() => {
+    const q = search.trim();
+    if (!q) {
+      const resetTimer = setTimeout(() => setSearchedMedicines(null), 0);
+      return () => clearTimeout(resetTimer);
+    }
+    const currentReq = ++searchReqIdRef.current;
+    const timer = setTimeout(async () => {
+      const res = await searchProducts({ q, skip: 0, limit: 80 });
+      if (currentReq === searchReqIdRef.current && res?.ok) {
+        setSearchedMedicines(res.items || []);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const filteredMedicines = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return medicines;
-    return medicines.filter(
-      (m) =>
-        m.name?.toLowerCase().includes(q) ||
-        m.companyName?.toLowerCase().includes(q) ||
-        m.genericName?.toLowerCase().includes(q) ||
-        m.category?.toLowerCase().includes(q) ||
-        m.mg?.toLowerCase().includes(q)
-    );
-  }, [medicines, search]);
+    if (searchedMedicines !== null) return searchedMedicines;
+    return medicines;
+  }, [medicines, searchedMedicines]);
 
   const addToCart = (med) => {
     const availableStock = Number(med.stock ?? 0);
     if (availableStock <= 0) return;
 
+    playAddBeep();
     setCart((prev) => {
       const existing = prev.find((item) => item.productId === med._id);
       if (existing) {
@@ -166,11 +182,13 @@ const PosTerminal = ({
         })
       );
 
+      playSuccessSound();
       setLastInvoice(res.sale);
       setEditingInvoiceId(null);
       setCart([]);
       setCustomerName('');
       setDiscount(0);
+      setConfirmOpen(false);
       setMessage('Invoice updated successfully!');
       toast.success('Invoice updated', `Invoice ${res.sale.invoiceNo} updated.`);
       return;
@@ -188,10 +206,14 @@ const PosTerminal = ({
     setLoading(false);
 
     if (!res.ok) {
+      setConfirmOpen(false);
       setMessage(res.message);
       toast.error('Checkout failed', res.message);
       return;
     }
+
+    playSuccessSound();
+    setConfirmOpen(false);
 
     setMedicines((prev) =>
       prev.map((med) => {
@@ -339,17 +361,44 @@ const PosTerminal = ({
                       image={selectedCashier?.image}
                       size="sm"
                     />
-                    <select
-                      value={selectedCashierId}
-                      onChange={(e) => setSelectedCashierId(e.target.value)}
-                      className="select select-bordered select-sm w-full bg-[#0E0C1D] border-white/15 text-white focus:border-[#8C85FF] focus:outline-none rounded-lg"
-                    >
-                      {cashierOptions.map((staff) => (
-                        <option key={staff._id} value={staff._id}>
-                          {staff.name} ({staff.role || 'user'})
-                        </option>
-                      ))}
-                    </select>
+                    <div className="relative flex-1">
+                      <button
+                        type="button"
+                        onClick={() => setCashierMenuOpen((prev) => !prev)}
+                        className="w-full h-8 px-3 rounded-lg bg-[#0E0C1D] border border-white/15 text-white text-xs font-medium flex items-center justify-between hover:border-[#8C85FF]"
+                      >
+                        <span className="truncate">
+                          {selectedCashier?.name || 'Select'} ({selectedCashier?.role || 'user'})
+                        </span>
+                        <span className="text-[10px] text-white/60 ml-2">▼</span>
+                      </button>
+                      {cashierMenuOpen && (
+                        <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-[#1B1734] border border-white/15 rounded-xl shadow-2xl overflow-hidden max-h-48 overflow-y-auto">
+                          {cashierOptions.map((staff) => (
+                            <button
+                              key={staff._id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedCashierId(staff._id);
+                                setCashierMenuOpen(false);
+                              }}
+                              className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between hover:bg-white/10 ${
+                                staff._id === selectedCashierId
+                                  ? 'bg-[#673DE6]/30 text-white font-semibold'
+                                  : 'text-white/80'
+                              }`}
+                            >
+                              <span className="truncate">
+                                {staff.name} ({staff.role || 'user'})
+                              </span>
+                              {staff._id === selectedCashierId && (
+                                <span className="text-[#A5B4FC]">✓</span>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
@@ -434,7 +483,7 @@ const PosTerminal = ({
             <button
               type="button"
               disabled={cart.length === 0 || loading}
-              onClick={handleCheckout}
+              onClick={() => setConfirmOpen(true)}
               className="btn w-full mt-2 bg-gradient-to-r from-[#5025D1] to-[#673DE6] hover:from-[#673DE6] hover:to-[#8C85FF] text-white border-none rounded-xl font-semibold shadow-md"
             >
               {loading
@@ -518,6 +567,54 @@ const PosTerminal = ({
           </div>
           <div className="text-right font-bold mt-3 text-[#A5B4FC]">
             Net Paid: ৳{Number(lastInvoice.total).toFixed(2)}
+          </div>
+        </div>
+      )}
+
+      {confirmOpen && (
+        <div
+          onClick={() => setConfirmOpen(false)}
+          className="no-print fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-[#17142B] border border-white/15 rounded-3xl shadow-2xl p-6 space-y-4 text-white animate-card"
+          >
+            <h3 className="text-lg font-bold">ইনভয়েস কনফার্ম করবেন?</h3>
+            <div className="rounded-2xl bg-[#1F1B38] border border-white/10 p-4 text-xs space-y-1.5">
+              <p>
+                <span className="text-white/60">মোট আইটেম:</span>{' '}
+                <strong className="text-white">{cart.length}</strong>
+              </p>
+              <p>
+                <span className="text-white/60">ক্রেতা:</span>{' '}
+                <strong className="text-white">{customerName || 'Walk-in Customer'}</strong>
+              </p>
+              <p>
+                <span className="text-white/60">পেমেন্ট:</span>{' '}
+                <strong className="text-white">{paymentMethod}</strong>
+              </p>
+              <p className="text-sm font-extrabold text-emerald-300 pt-1">
+                সর্বমোট বিল: ৳{total.toFixed(2)}
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmOpen(false)}
+                className="btn btn-sm bg-white/10 hover:bg-white/20 text-white border-none rounded-xl"
+              >
+                বাতিল
+              </button>
+              <button
+                type="button"
+                disabled={loading}
+                onClick={handleCheckout}
+                className="btn btn-sm bg-emerald-600 hover:bg-emerald-500 text-white border-none rounded-xl font-semibold"
+              >
+                {loading ? 'সেভ হচ্ছে...' : 'কনফার্ম ও সেভ করুন'}
+              </button>
+            </div>
           </div>
         </div>
       )}

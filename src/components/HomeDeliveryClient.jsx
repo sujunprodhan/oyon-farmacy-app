@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   FaCheckCircle,
@@ -14,6 +14,7 @@ import {
   FaWhatsapp,
 } from 'react-icons/fa';
 import { createHomeDeliveryOrder, trackHomeDeliveryOrder } from '@/actions/server/order';
+import { searchProducts } from '@/actions/server/product';
 import { useToast } from '@/components/ui/ToastProvider';
 
 const PAYMENT_OPTIONS = [
@@ -92,19 +93,29 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
   const [tracking, setTracking] = useState(false);
   const [trackedOrder, setTrackedOrder] = useState(null);
 
+  const [searchedMedicines, setSearchedMedicines] = useState(null);
+  const searchReqIdRef = useRef(0);
+
+  useEffect(() => {
+    const q = search.trim();
+    if (!q) {
+      const resetTimer = setTimeout(() => setSearchedMedicines(null), 0);
+      return () => clearTimeout(resetTimer);
+    }
+    const currentReq = ++searchReqIdRef.current;
+    const timer = setTimeout(async () => {
+      const res = await searchProducts({ q, skip: 0, limit: 80 });
+      if (currentReq === searchReqIdRef.current && res?.ok) {
+        setSearchedMedicines(res.items || []);
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const filteredMedicines = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return initialMedicines.filter((m) => {
-      if (!q) return true;
-      return (
-        m.name?.toLowerCase().includes(q) ||
-        m.title?.toLowerCase().includes(q) ||
-        m.genericName?.toLowerCase().includes(q) ||
-        m.companyName?.toLowerCase().includes(q) ||
-        m.mg?.toLowerCase().includes(q)
-      );
-    });
-  }, [initialMedicines, search]);
+    if (searchedMedicines !== null) return searchedMedicines;
+    return initialMedicines;
+  }, [initialMedicines, searchedMedicines]);
 
   const addToCart = (med) => {
     const stock = Number(med.stock ?? 0);

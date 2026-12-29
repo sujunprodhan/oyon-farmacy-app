@@ -6,7 +6,7 @@ import { getAllUsers } from '@/actions/server/auth';
 import { getAllChatThreads } from '@/actions/server/chat';
 import { getShopEmployees } from '@/actions/server/employee';
 import { getHomeDeliveryOrders } from '@/actions/server/order';
-import { getProduct } from '@/actions/server/product';
+import { getDashboardProductStats } from '@/actions/server/product';
 import { getAllSales, getMySales } from '@/actions/server/sale';
 import AdminDashboardClient from '@/components/AdminDashboardClient';
 import UserDashboardClient from '@/components/UserDashboardClient';
@@ -27,8 +27,8 @@ async function DashboardContent({ searchParams }) {
   const forceUserView = resolvedParams?.view === 'user';
 
   if (session.user.role === 'admin' && !forceUserView) {
-    const [medicines, sales, users, employees, orders, chatThreads] = await Promise.all([
-      getProduct(),
+    const [productStats, sales, users, employees, orders, chatThreads] = await Promise.all([
+      getDashboardProductStats(),
       getAllSales(),
       getAllUsers(),
       getShopEmployees(),
@@ -39,7 +39,10 @@ async function DashboardContent({ searchParams }) {
     return (
       <AdminDashboardClient
         user={session.user}
-        initialMedicines={medicines || []}
+        initialMedicines={productStats?.initialMedicines || []}
+        initialTotalMedicines={productStats?.totalMedicines}
+        initialLowStockCount={productStats?.lowStockCount}
+        initialExpiringCount={productStats?.expiringCount}
         initialSales={sales || []}
         initialUsers={users || []}
         initialEmployees={employees || []}

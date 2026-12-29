@@ -45,9 +45,15 @@ export const getCatalogMeta = async () => {
     }
 
     const col = dbConnect(collection.PRODUCT);
-    const [totalCount, companiesRaw, categoryCounts] = await Promise.all([
+    const [totalCount, companyDocs, categoryCounts] = await Promise.all([
       col.countDocuments(),
-      col.distinct('companyName'),
+      col
+        .aggregate([
+          { $match: { companyName: { $nin: [null, ''] } } },
+          { $group: { _id: '$companyName' } },
+          { $sort: { _id: 1 } },
+        ])
+        .toArray(),
       col
         .aggregate([
           { $group: { _id: { $ifNull: ['$category', 'Tablet'] }, count: { $sum: 1 } } },
@@ -56,7 +62,7 @@ export const getCatalogMeta = async () => {
         .toArray(),
     ]);
 
-    const companies = companiesRaw.filter((c) => c && c.trim()).sort();
+    const companies = companyDocs.map((c) => c._id?.trim()).filter(Boolean);
     const sortedCats = categoryCounts.map((c) => (c._id || 'Tablet').trim()).filter(Boolean);
 
     const data = {

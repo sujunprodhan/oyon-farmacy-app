@@ -12,7 +12,7 @@ import {
   FaTrash,
   FaWarehouse,
 } from 'react-icons/fa';
-import { adjustMedicineStock, deleteMedicine } from '@/actions/server/medicine';
+import { adjustMedicineStock, removeFromShopStock } from '@/actions/server/medicine';
 import { searchProducts } from '@/actions/server/product';
 import { createSale } from '@/actions/server/sale';
 import AvatarCircle from '@/components/ui/AvatarCircle';
@@ -108,6 +108,7 @@ const StockMedicinesClient = ({
       const res = await searchProducts({
         q,
         company: selectedCompany,
+        onlyShop: true,
         skip: 0,
         limit: 80,
       });
@@ -152,13 +153,13 @@ const StockMedicinesClient = ({
   };
 
   const handleDelete = async (id) => {
-    const res = await deleteMedicine(id);
+    const res = await removeFromShopStock(id);
     if (res.ok) {
       setMedicines((prev) => prev.filter((m) => m._id !== id));
       setCart((prev) => prev.filter((c) => c.productId !== id));
-      toast.info('Removed', 'Medicine removed from stock.');
+      toast.info('স্টক থেকে সরানো হয়েছে', 'ওষুধটি ডাটাবেজে সুরক্ষিত আছে, শুধু শপ স্টক থেকে সরানো হয়েছে।');
     } else {
-      toast.error('Delete failed', res.message);
+      toast.error('Remove failed', res.message);
     }
   };
 
@@ -204,7 +205,8 @@ const StockMedicinesClient = ({
   };
 
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
-  const cleanDiscount = Math.max(0, Number(discount) || 0);
+  const discountPercent = Math.min(100, Math.max(0, Number(discount) || 0));
+  const cleanDiscount = Number(((subtotal * discountPercent) / 100).toFixed(2));
   const total = Math.max(0, subtotal - cleanDiscount);
 
   const handleCheckout = async () => {
@@ -467,7 +469,7 @@ const StockMedicinesClient = ({
                         <button
                           type="button"
                           onClick={() => handleDelete(med._id)}
-                          title="Delete from stock"
+                          title="শপ স্টক থেকে সরান (ডাটাবেজে থাকবে)"
                           className="btn btn-sm btn-ghost text-rose-400 hover:bg-rose-500/15 rounded-xl px-2.5"
                         >
                           <FaTrash size={12} />
@@ -612,14 +614,26 @@ const StockMedicinesClient = ({
               <span className="text-white font-medium">৳{subtotal.toFixed(2)}</span>
             </div>
             <div className="flex items-center justify-between gap-2 text-white/65">
-              <span>Discount (৳)</span>
-              <input
-                type="number"
-                min={0}
-                value={discount}
-                onChange={(e) => setDiscount(e.target.value)}
-                className="input input-bordered input-xs w-24 text-right bg-[#0E0C1D] border-white/15 text-white rounded-lg"
-              />
+              <span>
+                Discount (%)
+                {cleanDiscount > 0 ? (
+                  <span className="ml-1 text-[11px] text-emerald-300">
+                    (-৳{cleanDiscount.toFixed(2)})
+                  </span>
+                ) : null}
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.5"
+                  value={discount}
+                  onChange={(e) => setDiscount(e.target.value)}
+                  className="input input-bordered input-xs w-20 text-right bg-[#0E0C1D] border-white/15 text-white rounded-lg"
+                />
+                <span className="text-xs text-white/60">%</span>
+              </div>
             </div>
             <div className="flex justify-between text-base font-bold pt-2 border-t border-white/10 text-white">
               <span>Total</span>

@@ -110,7 +110,8 @@ const PosTerminal = ({
   };
 
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
-  const cleanDiscount = Math.max(0, Number(discount) || 0);
+  const discountPercent = Math.min(100, Math.max(0, Number(discount) || 0));
+  const cleanDiscount = Number(((subtotal * discountPercent) / 100).toFixed(2));
   const total = Math.max(0, subtotal - cleanDiscount);
 
   const handleEditInvoice = () => {
@@ -121,7 +122,13 @@ const PosTerminal = ({
     );
     setPaymentMethod(lastInvoice.paymentMethod || 'Cash');
     setSelectedCashierId(lastInvoice.cashierId || currentUser?.id || '');
-    setDiscount(Number(lastInvoice.discount ?? 0));
+    const restoredPct =
+      lastInvoice.discountPercent !== undefined
+        ? Number(lastInvoice.discountPercent)
+        : Number(lastInvoice.subtotal) > 0
+          ? Number(((Number(lastInvoice.discount || 0) / Number(lastInvoice.subtotal)) * 100).toFixed(2))
+          : 0;
+    setDiscount(restoredPct);
     setCart(
       (lastInvoice.items || []).map((item) => {
         const med = medicines.find((m) => m._id === item.productId);
@@ -466,14 +473,26 @@ const PosTerminal = ({
               <span className="font-medium text-white">৳{subtotal.toFixed(2)}</span>
             </div>
             <div className="flex items-center justify-between gap-2 text-white/65">
-              <span>Discount (৳)</span>
-              <input
-                type="number"
-                min={0}
-                value={discount}
-                onChange={(e) => setDiscount(e.target.value)}
-                className="input input-bordered input-xs w-24 text-right bg-[#0E0C1D] border-white/15 text-white focus:border-[#8C85FF] focus:outline-none rounded-lg"
-              />
+              <span>
+                Discount (%)
+                {cleanDiscount > 0 ? (
+                  <span className="ml-1.5 text-xs text-emerald-300">
+                    (-৳{cleanDiscount.toFixed(2)})
+                  </span>
+                ) : null}
+              </span>
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.5"
+                  value={discount}
+                  onChange={(e) => setDiscount(e.target.value)}
+                  className="input input-bordered input-xs w-20 text-right bg-[#0E0C1D] border-white/15 text-white focus:border-[#8C85FF] focus:outline-none rounded-lg"
+                />
+                <span className="text-xs text-white/60">%</span>
+              </div>
             </div>
             <div className="flex justify-between text-base font-bold pt-2 border-t border-white/10 text-white">
               <span>Total</span>

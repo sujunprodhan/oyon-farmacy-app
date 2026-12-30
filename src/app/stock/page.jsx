@@ -23,7 +23,7 @@ async function StockContent() {
   }
 
   const [products, shopEmployees, userStaff] = await Promise.all([
-    getProduct(),
+    getProduct({ limit: 120, onlyShop: true }),
     getShopEmployees(),
     getStaffList(),
   ]);

@@ -179,6 +179,7 @@ const MedicinesCatalog = ({ shopMedicines = [], initialTotal = 0, catalogMeta })
             />
             <input
               type="text"
+              autoComplete="off"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);

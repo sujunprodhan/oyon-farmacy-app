@@ -18,14 +18,23 @@ const PRODUCT_PROJECTION = {
   indication: 1,
 };
 
+const SHOP_STOCK_FILTER = {
+  $or: [
+    { inShop: true },
+    { addedBy: { $exists: true } },
+    { updatedAt: { $exists: true } },
+  ],
+};
+
 function escapeRegex(str = '') {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export const getProduct = async ({ limit = 120 } = {}) => {
+export const getProduct = async ({ limit = 120, onlyShop = false } = {}) => {
   try {
     const productCollection = dbConnect(collection.PRODUCT);
-    let cursor = productCollection.find({}, { projection: PRODUCT_PROJECTION }).sort({ _id: -1 });
+    const filter = onlyShop ? SHOP_STOCK_FILTER : {};
+    let cursor = productCollection.find(filter, { projection: PRODUCT_PROJECTION }).sort({ _id: -1 });
     if (limit > 0) {
       cursor = cursor.limit(limit);
     }
@@ -89,47 +98,133 @@ export const searchProducts = async ({
   q = '',
   category = 'All',
   company = 'All',
+  onlyShop = false,
   skip = 0,
   limit = 60,
 } = {}) => {
   try {
     const col = dbConnect(collection.PRODUCT);
-    const filter = {};
+    const andConditions = [];
 
+    if (onlyShop) {
+      andConditions.push(SHOP_STOCK_FILTER);
+    }
     if (category && category !== 'All') {
-      filter.category = { $regex: `^${escapeRegex(category.trim())}$`, $options: 'i' };
+      andConditions.push({
+        category: { $regex: `^${escapeRegex(category.trim())}$`, $options: 'i' },
+      });
     }
     if (company && company !== 'All') {
-      filter.companyName = { $regex: `^${escapeRegex(company.trim())}$`, $options: 'i' };
+      andConditions.push({
+        companyName: { $regex: `^${escapeRegex(company.trim())}$`, $options: 'i' },
+      });
     }
 
+    const baseFilter = andConditions.length > 0 ? { $and: andConditions } : {};
     const cleanQ = String(q || '').trim();
-    if (cleanQ) {
-      const rx = { $regex: escapeRegex(cleanQ), $options: 'i' };
-      filter.$or = [
-        { name: rx },
-        { title: rx },
-        { companyName: rx },
-        { genericName: rx },
-        { mg: rx },
-        { indication: rx },
-      ];
+    const safeSkip = Math.max(0, Number(skip) || 0);
+    const safeLimit = Math.min(100, Math.max(1, Number(limit) || 60));
+
+    if (!cleanQ) {
+      const [items, total] = await Promise.all([
+        col
+          .find(baseFilter, { projection: PRODUCT_PROJECTION })
+          .sort({ _id: -1 })
+          .skip(safeSkip)
+          .limit(safeLimit)
+          .toArray(),
+        col.countDocuments(baseFilter),
+      ]);
+
+      return {
+        ok: true,
+        items: JSON.parse(JSON.stringify(items)),
+        total,
+      };
     }
 
-    const [items, total] = await Promise.all([
-      col
-        .find(filter, { projection: PRODUCT_PROJECTION })
-        .sort({ _id: -1 })
-        .skip(Math.max(0, Number(skip) || 0))
-        .limit(Math.min(100, Math.max(1, Number(limit) || 60)))
-        .toArray(),
-      col.countDocuments(filter),
+    const esc = escapeRegex(cleanQ);
+    const prefixRx = { $regex: `^${esc}`, $options: 'i' };
+    const prefixFilter = {
+      $and: [...andConditions, { $or: [{ name: prefixRx }, { title: prefixRx }] }],
+    };
+
+    if (cleanQ.length === 1) {
+      const [items, total] = await Promise.all([
+        col
+          .find(prefixFilter, { projection: PRODUCT_PROJECTION })
+          .sort({ name: 1 })
+          .skip(safeSkip)
+          .limit(safeLimit)
+          .toArray(),
+        col.countDocuments(prefixFilter),
+      ]);
+
+      return {
+        ok: true,
+        items: JSON.parse(JSON.stringify(items)),
+        total,
+      };
+    }
+
+    const containsRx = { $regex: esc, $options: 'i' };
+    const otherFilter = {
+      $and: [
+        ...andConditions,
+        { name: { $not: new RegExp(`^${esc}`, 'i') } },
+        { title: { $not: new RegExp(`^${esc}`, 'i') } },
+        {
+          $or: [
+            { name: containsRx },
+            { title: containsRx },
+            { companyName: containsRx },
+            { genericName: containsRx },
+            { mg: containsRx },
+            { indication: containsRx },
+          ],
+        },
+      ],
+    };
+
+    const [prefixTotal, otherTotal] = await Promise.all([
+      col.countDocuments(prefixFilter),
+      col.countDocuments(otherFilter),
     ]);
+
+    let items = [];
+    if (safeSkip < prefixTotal) {
+      const prefixItems = await col
+        .find(prefixFilter, { projection: PRODUCT_PROJECTION })
+        .sort({ name: 1 })
+        .skip(safeSkip)
+        .limit(safeLimit)
+        .toArray();
+      const remaining = safeLimit - prefixItems.length;
+      if (remaining > 0 && otherTotal > 0) {
+        const otherItems = await col
+          .find(otherFilter, { projection: PRODUCT_PROJECTION })
+          .sort({ name: 1 })
+          .skip(0)
+          .limit(remaining)
+          .toArray();
+        items = [...prefixItems, ...otherItems];
+      } else {
+        items = prefixItems;
+      }
+    } else {
+      const otherSkip = safeSkip - prefixTotal;
+      items = await col
+        .find(otherFilter, { projection: PRODUCT_PROJECTION })
+        .sort({ name: 1 })
+        .skip(otherSkip)
+        .limit(safeLimit)
+        .toArray();
+    }
 
     return {
       ok: true,
       items: JSON.parse(JSON.stringify(items)),
-      total,
+      total: prefixTotal + otherTotal,
     };
   } catch (error) {
     console.error('Error searching products:', error);

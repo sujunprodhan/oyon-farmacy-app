@@ -45,6 +45,7 @@ const revalidateAll = () => {
   revalidatePath('/dashboard');
   revalidatePath('/pos');
   revalidatePath('/product');
+  revalidatePath('/stock');
 };
 
 export const addMedicine = async (data) => {
@@ -57,6 +58,7 @@ export const addMedicine = async (data) => {
 
     const doc = {
       ...fields,
+      inShop: true,
       addedBy: auth.session.user.id,
       createdAt: new Date(),
     };
@@ -123,6 +125,7 @@ export const bulkImportMedicines = async (items = [], defaultStock = 50) => {
         price: Math.max(0, Number(item.price) || 0),
         stock: stockNum,
         expiryDate: item.expiryDate || '',
+        inShop: true,
         addedBy: auth.session.user.id,
         createdAt: new Date(),
       });
@@ -165,6 +168,7 @@ export const updateMedicine = async (id, data) => {
 
     const updateDoc = {
       ...fields,
+      inShop: true,
       updatedAt: new Date(),
     };
 
@@ -201,7 +205,7 @@ export const adjustMedicineStock = async (id, nextStock) => {
 
     await dbConnect(collection.PRODUCT).updateOne(
       { _id: new ObjectId(id) },
-      { $set: { stock: stockNum, updatedAt: new Date() } }
+      { $set: { stock: stockNum, inShop: true, updatedAt: new Date() } }
     );
     revalidateAll();
 
@@ -209,6 +213,31 @@ export const adjustMedicineStock = async (id, nextStock) => {
   } catch (error) {
     console.error('Error adjusting stock:', error);
     return { ok: false, message: 'Failed to update stock.' };
+  }
+};
+
+export const removeFromShopStock = async (id) => {
+  try {
+    const auth = await requireAdmin();
+    if (!auth.ok) return auth;
+
+    if (!id || id.length !== 24) {
+      return { ok: false, message: 'Invalid medicine ID.' };
+    }
+
+    await dbConnect(collection.PRODUCT).updateOne(
+      { _id: new ObjectId(id) },
+      {
+        $set: { inShop: false },
+        $unset: { addedBy: '', updatedAt: '' },
+      }
+    );
+    revalidateAll();
+
+    return { ok: true, message: 'Removed from shop stock.' };
+  } catch (error) {
+    console.error('Error removing from shop stock:', error);
+    return { ok: false, message: 'Failed to remove from shop stock.' };
   }
 };
 

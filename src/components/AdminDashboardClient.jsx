@@ -672,7 +672,7 @@ const AdminDashboardClient = ({
     { key: 'chats', label: 'Customer Live Chat', target: 'sec-chats', icon: FaComments },
     { key: 'invoices', label: 'Sold Invoices', target: 'sec-invoices', icon: FaReceipt },
     { key: 'dues', label: 'Due & Paid হিসাব', target: 'sec-dues', icon: FaFileInvoiceDollar },
-    { key: 'halkhata', label: 'Halkhata (বাকি খাতা)', target: 'sec-halkhata', icon: FaReceipt },
+    { key: 'halkhata', label: 'Cutomer (বাকি হিসাব)', target: 'sec-halkhata', icon: FaReceipt },
     { key: 'users', label: 'User Management', target: 'sec-users', icon: FaUserShield },
   ];
 

@@ -8,6 +8,7 @@ import { createSale, updateSale } from '@/actions/server/sale';
 import AvatarCircle from '@/components/ui/AvatarCircle';
 import { useToast } from '@/components/ui/ToastProvider';
 import { playAddBeep, playSuccessSound } from '@/lib/posSound';
+import { printCustomerInvoice } from '@/lib/printInvoice';
 
 const PosTerminal = ({
   initialMedicines = [],
@@ -20,7 +21,9 @@ const PosTerminal = ({
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState([]);
   const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Cash');
+  const [paidInput, setPaidInput] = useState('');
   const [selectedCashierId, setSelectedCashierId] = useState(
     staffList[0]?._id || currentUser?.id || ''
   );
@@ -113,6 +116,9 @@ const PosTerminal = ({
   const discountPercent = Math.min(100, Math.max(0, Number(discount) || 0));
   const cleanDiscount = Number(((subtotal * discountPercent) / 100).toFixed(2));
   const total = Math.max(0, subtotal - cleanDiscount);
+  const effectivePaid =
+    paidInput === '' ? total : Math.min(total, Math.max(0, Number(paidInput) || 0));
+  const dueAmount = Number(Math.max(0, total - effectivePaid).toFixed(2));
 
   const handleEditInvoice = () => {
     if (!lastInvoice) return;
@@ -151,6 +157,8 @@ const PosTerminal = ({
     setEditingInvoiceId(null);
     setCart([]);
     setCustomerName('');
+    setCustomerPhone('');
+    setPaidInput('');
     setDiscount(0);
     setMessage('');
   };
@@ -204,7 +212,9 @@ const PosTerminal = ({
     const res = await createSale({
       items: cart,
       customerName,
+      customerPhone,
       discount: cleanDiscount,
+      paidAmount: paidInput === '' ? total : effectivePaid,
       paymentMethod,
       cashierId: selectedCashier?.id || selectedCashier?._id,
       cashierName: selectedCashier?.name,
@@ -233,6 +243,8 @@ const PosTerminal = ({
     setLastInvoice(res.sale);
     setCart([]);
     setCustomerName('');
+    setCustomerPhone('');
+    setPaidInput('');
     setDiscount(0);
     setMessage('Sale completed! Invoice generated.');
     toast.success('Sale completed', `Invoice ${res.sale.invoiceNo} generated.`);
@@ -416,6 +428,13 @@ const PosTerminal = ({
                 placeholder="Customer Name (optional)"
                 className="input input-bordered input-sm w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-lg"
               />
+              <input
+                type="tel"
+                value={customerPhone}
+                onChange={(e) => setCustomerPhone(e.target.value)}
+                placeholder="Customer Phone (for Due tracking)"
+                className="input input-bordered input-sm w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-lg"
+              />
               <select
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
@@ -498,6 +517,25 @@ const PosTerminal = ({
               <span>Total</span>
               <span className="text-[#A5B4FC]">৳{total.toFixed(2)}</span>
             </div>
+            <div className="flex items-center justify-between gap-2 text-white/75">
+              <span>Paid (৳)</span>
+              <input
+                type="number"
+                min={0}
+                max={total}
+                step="1"
+                value={paidInput}
+                onChange={(e) => setPaidInput(e.target.value)}
+                placeholder={`Full (${total.toFixed(0)})`}
+                className="input input-bordered input-xs w-28 text-right bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-lg"
+              />
+            </div>
+            {dueAmount > 0 && (
+              <div className="flex justify-between text-xs font-bold text-amber-300">
+                <span>Due (বাকি)</span>
+                <span>৳{dueAmount.toFixed(2)}</span>
+              </div>
+            )}
 
             <button
               type="button"
@@ -554,7 +592,11 @@ const PosTerminal = ({
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => {
+                  if (!printCustomerInvoice(lastInvoice, shopName)) {
+                    toast.error('Popup Blocked', 'প্রিন্ট করতে ব্রাউজারে পপআপ অনুমতি দিন।');
+                  }
+                }}
                 className="btn btn-sm bg-[#673DE6] text-white hover:bg-[#5025D1] border-none rounded-lg"
               >
                 <FaPrint size={13} />
@@ -584,8 +626,16 @@ const PosTerminal = ({
               </tbody>
             </table>
           </div>
-          <div className="text-right font-bold mt-3 text-[#A5B4FC]">
-            Net Paid: ৳{Number(lastInvoice.total).toFixed(2)}
+          <div className="text-right font-bold mt-3 text-[#A5B4FC] space-y-0.5">
+            <div>Total: ৳{Number(lastInvoice.total).toFixed(2)}</div>
+            <div className="text-xs text-emerald-300">
+              Paid: ৳{Number(lastInvoice.paidAmount ?? lastInvoice.total).toFixed(2)}
+            </div>
+            {Number(lastInvoice.dueAmount ?? 0) > 0 && (
+              <div className="text-xs text-amber-300">
+                Due (বাকি): ৳{Number(lastInvoice.dueAmount).toFixed(2)}
+              </div>
+            )}
           </div>
         </div>
       )}

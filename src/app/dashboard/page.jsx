@@ -6,6 +6,7 @@ import { getAllUsers } from '@/actions/server/auth';
 import { getAllChatThreads } from '@/actions/server/chat';
 import { getShopEmployees } from '@/actions/server/employee';
 import { getHomeDeliveryOrders } from '@/actions/server/order';
+import { getCustomerLedgers } from '@/actions/server/ledger';
 import { getDashboardProductStats } from '@/actions/server/product';
 import { getAllSales, getMySales } from '@/actions/server/sale';
 import AdminDashboardClient from '@/components/AdminDashboardClient';
@@ -27,13 +28,14 @@ async function DashboardContent({ searchParams }) {
   const forceUserView = resolvedParams?.view === 'user';
 
   if (session.user.role === 'admin' && !forceUserView) {
-    const [productStats, sales, users, employees, orders, chatThreads] = await Promise.all([
+    const [productStats, sales, users, employees, orders, chatThreads, ledgers] = await Promise.all([
       getDashboardProductStats(),
       getAllSales(),
       getAllUsers(),
       getShopEmployees(),
       getHomeDeliveryOrders(),
       getAllChatThreads(),
+      getCustomerLedgers(),
     ]);
 
     return (
@@ -48,6 +50,7 @@ async function DashboardContent({ searchParams }) {
         initialEmployees={employees || []}
         initialOrders={orders || []}
         initialChats={chatThreads || []}
+        initialLedgers={ledgers || []}
       />
     );
   }

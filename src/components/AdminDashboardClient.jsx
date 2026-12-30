@@ -41,7 +41,9 @@ import {
 import { getAllChatThreads, sendChatMessage } from '@/actions/server/chat';
 import { searchProducts } from '@/actions/server/product';
 import { updateHomeDeliveryOrderStatus } from '@/actions/server/order';
+import { recordDuePayment } from '@/actions/server/sale';
 import AdminSalesCharts from '@/components/AdminSalesCharts';
+import HalkhataSection from '@/components/HalkhataSection';
 import AvatarCircle from '@/components/ui/AvatarCircle';
 import { useToast } from '@/components/ui/ToastProvider';
 import { compressImageToDataUrl } from '@/lib/compressImage';
@@ -91,6 +93,7 @@ const AdminDashboardClient = ({
   initialEmployees = [],
   initialOrders = [],
   initialChats = [],
+  initialLedgers = [],
 }) => {
   const toast = useToast();
   const { update: updateSession } = useSession();
@@ -102,7 +105,11 @@ const AdminDashboardClient = ({
 
   const [adminImage, setAdminImage] = useState(user.image || '');
   const [medicines, setMedicines] = useState(initialMedicines);
-  const [sales] = useState(initialSales);
+  const [sales, setSales] = useState(initialSales);
+  const [dueSearch, setDueSearch] = useState('');
+  const [dueFilter, setDueFilter] = useState('all');
+  const [duePayInputs, setDuePayInputs] = useState({});
+  const [collectingDueId, setCollectingDueId] = useState('');
   const [users, setUsers] = useState(initialUsers);
   const [employees, setEmployees] = useState(initialEmployees);
   const [orders, setOrders] = useState(initialOrders);
@@ -180,6 +187,58 @@ const AdminDashboardClient = ({
   }, []);
 
   const totalRevenue = sales.reduce((sum, s) => sum + Number(s.total ?? 0), 0);
+  const { totalPaidAmount, totalDueAmount, dueInvoicesCount } = useMemo(() => {
+    let paid = 0;
+    let due = 0;
+    let dueCount = 0;
+    for (const s of sales) {
+      const t = Number(s.total ?? 0);
+      const p = s.paidAmount !== undefined ? Number(s.paidAmount) : t;
+      const d = Math.max(0, t - p);
+      paid += p;
+      due += d;
+      if (d > 0) dueCount += 1;
+    }
+    return { totalPaidAmount: paid, totalDueAmount: due, dueInvoicesCount: dueCount };
+  }, [sales]);
+
+  const filteredDueSales = useMemo(() => {
+    const q = dueSearch.trim().toLowerCase();
+    return sales.filter((s) => {
+      const t = Number(s.total ?? 0);
+      const p = s.paidAmount !== undefined ? Number(s.paidAmount) : t;
+      const d = Math.max(0, t - p);
+      if (dueFilter === 'due' && d <= 0) return false;
+      if (dueFilter === 'paid' && d > 0) return false;
+      if (!q) return true;
+      return (
+        s.customerName?.toLowerCase().includes(q) ||
+        s.customerPhone?.toLowerCase().includes(q) ||
+        s.invoiceNo?.toLowerCase().includes(q)
+      );
+    });
+  }, [sales, dueSearch, dueFilter]);
+
+  const handleCollectDue = async (sale, customAmount) => {
+    const total = Number(sale.total ?? 0);
+    const paid = sale.paidAmount !== undefined ? Number(sale.paidAmount) : total;
+    const due = Math.max(0, total - paid);
+    const amount = customAmount ?? Number(duePayInputs[sale._id] ?? due);
+    if (!amount || amount <= 0) {
+      toast.error('Invalid amount', 'Enter a valid payment amount.');
+      return;
+    }
+    setCollectingDueId(sale._id);
+    const res = await recordDuePayment(sale._id, amount);
+    setCollectingDueId('');
+    if (!res.ok) {
+      toast.error('Payment failed', res.message);
+      return;
+    }
+    setSales((prev) => prev.map((s) => (s._id === sale._id ? res.sale : s)));
+    setDuePayInputs((prev) => ({ ...prev, [sale._id]: '' }));
+    toast.success('টাকা জমা হয়েছে!', res.message);
+  };
   const todaySales = useMemo(() => {
     const todayKey = new Date().toISOString().slice(0, 10);
     return sales
@@ -584,6 +643,12 @@ const AdminDashboardClient = ({
       gradient: 'from-[#6D28D9] to-[#4C1D95]',
     },
     {
+      label: 'CUSTOMER DUE (বাকি)',
+      value: `৳${totalDueAmount.toFixed(0)}`,
+      icon: FaExclamationTriangle,
+      gradient: 'from-[#B45309] to-[#78350F]',
+    },
+    {
       label: 'SHOP EMPLOYEES',
       value: employees.length,
       icon: FaUserTie,
@@ -606,6 +671,8 @@ const AdminDashboardClient = ({
     { key: 'orders', label: 'Home Delivery Orders', target: 'sec-orders', icon: FaTruck },
     { key: 'chats', label: 'Customer Live Chat', target: 'sec-chats', icon: FaComments },
     { key: 'invoices', label: 'Sold Invoices', target: 'sec-invoices', icon: FaReceipt },
+    { key: 'dues', label: 'Due & Paid হিসাব', target: 'sec-dues', icon: FaFileInvoiceDollar },
+    { key: 'halkhata', label: 'Halkhata (বাকি খাতা)', target: 'sec-halkhata', icon: FaReceipt },
     { key: 'users', label: 'User Management', target: 'sec-users', icon: FaUserShield },
   ];
 
@@ -1476,6 +1543,158 @@ const AdminDashboardClient = ({
                         </td>
                       </tr>
                     ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <HalkhataSection
+            initialLedgers={initialLedgers}
+            shopName={user.shopName || 'Oyon Pharmacy'}
+          />
+
+          <div
+            id="sec-dues"
+            className="animate-card bg-[#17142B]/95 backdrop-blur-sm text-white rounded-2xl border border-white/10 p-5 shadow-xl space-y-4"
+          >
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-white">
+                  Customer Due &amp; Paid হিসাব (বাকি ও পরিশোধ)
+                </h2>
+                <p className="text-xs text-white/60">
+                  মোট আদায়: <span className="text-emerald-300 font-semibold">৳{totalPaidAmount.toFixed(2)}</span> •
+                  মোট বাকি: <span className="text-amber-300 font-semibold">৳{totalDueAmount.toFixed(2)}</span> ({dueInvoicesCount} টি ইনভয়েস)
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={dueSearch}
+                  onChange={(e) => setDueSearch(e.target.value)}
+                  placeholder="Customer name, phone, invoice..."
+                  className="input input-bordered input-sm bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 rounded-lg w-56"
+                />
+                <div className="flex gap-1">
+                  {[
+                    { key: 'all', label: 'All' },
+                    { key: 'due', label: `Due (${dueInvoicesCount})` },
+                    { key: 'paid', label: 'Paid' },
+                  ].map((t) => (
+                    <button
+                      key={t.key}
+                      type="button"
+                      onClick={() => setDueFilter(t.key)}
+                      className={`btn btn-xs rounded-lg border-none px-3 ${
+                        dueFilter === t.key
+                          ? 'bg-[#673DE6] text-white'
+                          : 'bg-white/10 text-white/80 hover:bg-white/20'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto max-h-80">
+              <table className="table table-sm text-white/90">
+                <thead className="text-white/80 bg-[#1F1B38]">
+                  <tr>
+                    <th>Invoice</th>
+                    <th>Customer</th>
+                    <th>Total</th>
+                    <th>Paid</th>
+                    <th>Due (বাকি)</th>
+                    <th>Status</th>
+                    <th className="text-right">Collect Due</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredDueSales.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="text-center text-white/50 py-6">
+                        কোনো কাস্টমার হিসাব পাওয়া যায়নি।
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredDueSales.map((sale) => {
+                      const t = Number(sale.total ?? 0);
+                      const p = sale.paidAmount !== undefined ? Number(sale.paidAmount) : t;
+                      const d = Math.max(0, t - p);
+                      const status = d <= 0 ? 'Paid' : p > 0 ? 'Partial' : 'Due';
+                      return (
+                        <tr key={sale._id} className="border-white/10 hover:bg-white/5">
+                          <td className="font-semibold text-[#A5B4FC]">{sale.invoiceNo}</td>
+                          <td>
+                            <div className="font-medium text-white">
+                              {sale.customerName || 'Walk-in Customer'}
+                            </div>
+                            {sale.customerPhone && (
+                              <div className="text-[11px] text-white/55">{sale.customerPhone}</div>
+                            )}
+                          </td>
+                          <td>৳{t.toFixed(2)}</td>
+                          <td className="text-emerald-300 font-semibold">৳{p.toFixed(2)}</td>
+                          <td className={d > 0 ? 'text-amber-300 font-bold' : 'text-white/45'}>
+                            ৳{d.toFixed(2)}
+                          </td>
+                          <td>
+                            <span
+                              className={`badge badge-xs border-none font-semibold ${
+                                status === 'Paid'
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : status === 'Partial'
+                                    ? 'bg-amber-500/20 text-amber-300'
+                                    : 'bg-rose-500/20 text-rose-300'
+                              }`}
+                            >
+                              {status}
+                            </span>
+                          </td>
+                          <td className="text-right">
+                            {d > 0 ? (
+                              <div className="flex items-center justify-end gap-1.5">
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={d}
+                                  value={duePayInputs[sale._id] ?? ''}
+                                  onChange={(e) =>
+                                    setDuePayInputs((prev) => ({
+                                      ...prev,
+                                      [sale._id]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder={d.toFixed(0)}
+                                  className="input input-bordered input-xs w-20 text-right bg-[#0E0C1D] border-white/15 text-white rounded-lg"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={collectingDueId === sale._id}
+                                  onClick={() => handleCollectDue(sale)}
+                                  className="btn btn-xs bg-emerald-600 hover:bg-emerald-500 text-white border-none rounded-lg"
+                                >
+                                  জমা নিন
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={collectingDueId === sale._id}
+                                  onClick={() => handleCollectDue(sale, d)}
+                                  className="btn btn-xs bg-[#673DE6] hover:bg-[#5025D1] text-white border-none rounded-lg"
+                                >
+                                  Full
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-emerald-400">পরিশোধিত</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>

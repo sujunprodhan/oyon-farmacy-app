@@ -9,7 +9,9 @@ import { collection, dbConnect } from '@/lib/dbConnect';
 export const createSale = async ({
   items,
   customerName,
+  customerPhone = '',
   discount = 0,
+  paidAmount,
   paymentMethod = 'Cash',
   cashierId,
   cashierName,
@@ -27,6 +29,12 @@ export const createSale = async ({
     const subtotal = items.reduce((sum, item) => sum + Number(item.price) * Number(item.qty), 0);
     const cleanDiscount = Math.max(0, Number(discount) || 0);
     const total = Math.max(0, subtotal - cleanDiscount);
+    const cleanPaid =
+      paidAmount === undefined || paidAmount === null || paidAmount === ''
+        ? total
+        : Math.min(total, Math.max(0, Number(paidAmount) || 0));
+    const dueAmount = Number(Math.max(0, total - cleanPaid).toFixed(2));
+    const paymentStatus = dueAmount <= 0 ? 'Paid' : cleanPaid > 0 ? 'Partial' : 'Due';
 
     const productCollection = dbConnect(collection.PRODUCT);
 
@@ -42,6 +50,7 @@ export const createSale = async ({
     const saleDoc = {
       invoiceNo: `INV-${Date.now().toString().slice(-6)}`,
       customerName: customerName?.trim() || 'Walk-in Customer',
+      customerPhone: customerPhone?.trim() || '',
       paymentMethod,
       items: items.map((item) => ({
         productId: item.productId,
@@ -53,6 +62,11 @@ export const createSale = async ({
       subtotal,
       discount: cleanDiscount,
       total,
+      paidAmount: cleanPaid,
+      dueAmount,
+      paymentStatus,
+      paymentHistory:
+        cleanPaid > 0 ? [{ amount: cleanPaid, date: new Date(), note: 'Initial payment' }] : [],
       cashierId: cashierId || session.user.id,
       cashierName: cashierName?.trim() || session.user.name,
       shopName: session.user.shopName || 'Oyon Pharmacy',
@@ -65,6 +79,7 @@ export const createSale = async ({
     revalidatePath('/dashboard');
     revalidatePath('/pos');
     revalidatePath('/product');
+    revalidatePath('/stock');
 
     return {
       ok: true,
@@ -169,6 +184,12 @@ export const updateSale = async ({
     const subtotal = items.reduce((sum, item) => sum + Number(item.price) * Number(item.qty), 0);
     const cleanDiscount = Math.max(0, Number(discount) || 0);
     const total = Math.max(0, subtotal - cleanDiscount);
+    const cleanPaid =
+      paidAmount === undefined || paidAmount === null || paidAmount === ''
+        ? total
+        : Math.min(total, Math.max(0, Number(paidAmount) || 0));
+    const dueAmount = Number(Math.max(0, total - cleanPaid).toFixed(2));
+    const paymentStatus = dueAmount <= 0 ? 'Paid' : cleanPaid > 0 ? 'Partial' : 'Due';
 
     const updatedFields = {
       customerName: customerName?.trim() || 'Walk-in Customer',
@@ -202,5 +223,73 @@ export const updateSale = async ({
   } catch (error) {
     console.error('Error updating sale:', error);
     return { ok: false, message: 'Failed to update invoice.' };
+  }
+};
+
+export const recordDuePayment = async (saleId, amount) => {
+  try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user || session.user.role !== 'admin') {
+      return { ok: false, message: 'Only admin can record due payments.' };
+    }
+
+    if (!saleId || saleId.length !== 24) {
+      return { ok: false, message: 'Invalid invoice ID.' };
+    }
+
+    const saleCollection = dbConnect(collection.SALE);
+    const existing = await saleCollection.findOne({ _id: new ObjectId(saleId) });
+    if (!existing) {
+      return { ok: false, message: 'Invoice not found.' };
+    }
+
+    const total = Number(existing.total ?? 0);
+    const prevPaid =
+      existing.paidAmount !== undefined ? Number(existing.paidAmount) : total;
+    const prevDue = Math.max(0, total - prevPaid);
+    const payAmt = Math.min(prevDue, Math.max(0, Number(amount) || 0));
+
+    if (payAmt <= 0) {
+      return { ok: false, message: 'Enter a valid payment amount.' };
+    }
+
+    const nextPaid = Number((prevPaid + payAmt).toFixed(2));
+    const nextDue = Number(Math.max(0, total - nextPaid).toFixed(2));
+    const nextStatus = nextDue <= 0 ? 'Paid' : 'Partial';
+    const entry = { amount: payAmt, date: new Date(), note: 'Due collection' };
+
+    await saleCollection.updateOne(
+      { _id: new ObjectId(saleId) },
+      {
+        $set: {
+          paidAmount: nextPaid,
+          dueAmount: nextDue,
+          paymentStatus: nextStatus,
+          updatedAt: new Date(),
+        },
+        $push: { paymentHistory: entry },
+      }
+    );
+
+    revalidatePath('/dashboard');
+    revalidatePath('/pos');
+    revalidatePath('/stock');
+
+    return {
+      ok: true,
+      message: `৳${payAmt.toFixed(2)} received!`,
+      sale: JSON.parse(
+        JSON.stringify({
+          ...existing,
+          paidAmount: nextPaid,
+          dueAmount: nextDue,
+          paymentStatus: nextStatus,
+          paymentHistory: [...(existing.paymentHistory || []), entry],
+        })
+      ),
+    };
+  } catch (error) {
+    console.error('Error recording due payment:', error);
+    return { ok: false, message: 'Failed to record payment.' };
   }
 };

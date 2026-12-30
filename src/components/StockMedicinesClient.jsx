@@ -18,6 +18,7 @@ import { createSale } from '@/actions/server/sale';
 import AvatarCircle from '@/components/ui/AvatarCircle';
 import { useToast } from '@/components/ui/ToastProvider';
 import { playAddBeep, playSuccessSound } from '@/lib/posSound';
+import { printCustomerInvoice } from '@/lib/printInvoice';
 
 const StockMedicinesClient = ({
   initialMedicines = [],
@@ -33,7 +34,9 @@ const StockMedicinesClient = ({
 
   const [cart, setCart] = useState([]);
   const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Cash');
+  const [paidInput, setPaidInput] = useState('');
   const [selectedCashierId, setSelectedCashierId] = useState(
     staffList[0]?._id || currentUser?.id || ''
   );
@@ -208,6 +211,9 @@ const StockMedicinesClient = ({
   const discountPercent = Math.min(100, Math.max(0, Number(discount) || 0));
   const cleanDiscount = Number(((subtotal * discountPercent) / 100).toFixed(2));
   const total = Math.max(0, subtotal - cleanDiscount);
+  const effectivePaid =
+    paidInput === '' ? total : Math.min(total, Math.max(0, Number(paidInput) || 0));
+  const dueAmount = Number(Math.max(0, total - effectivePaid).toFixed(2));
 
   const handleCheckout = async () => {
     if (cart.length === 0) return;
@@ -215,7 +221,9 @@ const StockMedicinesClient = ({
     const res = await createSale({
       items: cart,
       customerName,
+      customerPhone,
       discount: cleanDiscount,
+      paidAmount: paidInput === '' ? total : effectivePaid,
       paymentMethod,
       cashierId: selectedCashier?._id || currentUser?.id,
       cashierName: selectedCashier?.name || currentUser?.name,
@@ -238,6 +246,8 @@ const StockMedicinesClient = ({
     setLastInvoice(res.sale);
     setCart([]);
     setCustomerName('');
+    setCustomerPhone('');
+    setPaidInput('');
     setDiscount(0);
     setConfirmOpen(false);
     toast.success('ইনভয়েস তৈরি হয়েছে!', `Invoice: ${res.sale.invoiceNo}`);
@@ -558,6 +568,13 @@ const StockMedicinesClient = ({
               placeholder="Customer Name (optional)"
               className="input input-bordered input-sm w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 rounded-lg"
             />
+            <input
+              type="tel"
+              value={customerPhone}
+              onChange={(e) => setCustomerPhone(e.target.value)}
+              placeholder="Customer Phone (for Due tracking)"
+              className="input input-bordered input-sm w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 rounded-lg"
+            />
             <select
               value={paymentMethod}
               onChange={(e) => setPaymentMethod(e.target.value)}
@@ -639,6 +656,25 @@ const StockMedicinesClient = ({
               <span>Total</span>
               <span className="text-emerald-300">৳{total.toFixed(2)}</span>
             </div>
+            <div className="flex items-center justify-between gap-2 text-white/75">
+              <span>Paid (৳)</span>
+              <input
+                type="number"
+                min={0}
+                max={total}
+                step="1"
+                value={paidInput}
+                onChange={(e) => setPaidInput(e.target.value)}
+                placeholder={`Full (${total.toFixed(0)})`}
+                className="input input-bordered input-xs w-28 text-right bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 rounded-lg"
+              />
+            </div>
+            {dueAmount > 0 && (
+              <div className="flex justify-between text-xs font-bold text-amber-300">
+                <span>Due (বাকি)</span>
+                <span>৳{dueAmount.toFixed(2)}</span>
+              </div>
+            )}
 
             <button
               type="button"
@@ -671,7 +707,11 @@ const StockMedicinesClient = ({
             </div>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => {
+                if (!printCustomerInvoice(lastInvoice, shopName)) {
+                  toast.error('Popup Blocked', 'প্রিন্ট করতে ব্রাউজারে পপআপ অনুমতি দিন।');
+                }
+              }}
               className="no-print btn btn-sm bg-[#673DE6] text-white hover:bg-[#5025D1] border-none rounded-lg"
             >
               <FaPrint size={13} />

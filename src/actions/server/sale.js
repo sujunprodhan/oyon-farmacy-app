@@ -10,6 +10,7 @@ export const createSale = async ({
   items,
   customerName,
   customerPhone = '',
+  ledgerCustomerId = '',
   discount = 0,
   paidAmount,
   paymentMethod = 'Cash',
@@ -47,10 +48,15 @@ export const createSale = async ({
       }
     }
 
+    const invoiceNo = `INV-${Date.now().toString().slice(-6)}`;
+    const cleanCustomerName = customerName?.trim() || 'Walk-in Customer';
+    const cleanCustomerPhone = customerPhone?.trim() || '';
+
     const saleDoc = {
-      invoiceNo: `INV-${Date.now().toString().slice(-6)}`,
-      customerName: customerName?.trim() || 'Walk-in Customer',
-      customerPhone: customerPhone?.trim() || '',
+      invoiceNo,
+      customerName: cleanCustomerName,
+      customerPhone: cleanCustomerPhone,
+      ledgerCustomerId: ledgerCustomerId || '',
       paymentMethod,
       items: items.map((item) => ({
         productId: item.productId,
@@ -76,6 +82,85 @@ export const createSale = async ({
     const saleCollection = dbConnect(collection.SALE);
     const res = await saleCollection.insertOne(saleDoc);
 
+    let ledgerUpdated = false;
+    if (dueAmount > 0 || (ledgerCustomerId && ledgerCustomerId.length === 24)) {
+      const ledgerCol = dbConnect(collection.CUSTOMER_LEDGER);
+      const today = new Date().toISOString().slice(0, 10);
+      const ts = Date.now();
+      const newEntries = [];
+
+      if (cleanPaid > 0) {
+        newEntries.push({
+          id: `ent_${ts}_p`,
+          type: 'payment',
+          date: today,
+          amount: cleanPaid,
+          note: `${invoiceNo} (${paymentMethod} জমা)`,
+          createdAt: new Date(),
+        });
+      }
+      newEntries.push({
+        id: `ent_${ts}_d`,
+        type: 'due',
+        date: today,
+        amount: total,
+        note: `${invoiceNo} (মোট বিল)`,
+        createdAt: new Date(),
+      });
+
+      let targetDoc = null;
+      if (ledgerCustomerId && ledgerCustomerId.length === 24) {
+        targetDoc = await ledgerCol.findOne({ _id: new ObjectId(ledgerCustomerId) });
+      }
+      if (!targetDoc && dueAmount > 0 && cleanCustomerName !== 'Walk-in Customer') {
+        const lookup = cleanCustomerPhone
+          ? { phone: cleanCustomerPhone }
+          : { name: new RegExp(`^${cleanCustomerName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') };
+        targetDoc = await ledgerCol.findOne(lookup);
+      }
+
+      if (targetDoc) {
+        const nextEntries = [...newEntries, ...(targetDoc.entries || [])];
+        const nextTotalDue = Number((Number(targetDoc.totalDue || 0) + total).toFixed(2));
+        const nextTotalPaid = Number((Number(targetDoc.totalPaid || 0) + cleanPaid).toFixed(2));
+        const nextBalance = Number(Math.max(0, nextTotalDue - nextTotalPaid).toFixed(2));
+
+        await ledgerCol.updateOne(
+          { _id: targetDoc._id },
+          {
+            $set: {
+              totalDue: nextTotalDue,
+              totalPaid: nextTotalPaid,
+              balanceDue: nextBalance,
+              entries: nextEntries,
+              ...(cleanCustomerPhone && !targetDoc.phone ? { phone: cleanCustomerPhone } : {}),
+              updatedAt: new Date(),
+            },
+          }
+        );
+        ledgerUpdated = true;
+      } else if (dueAmount > 0 && cleanCustomerName !== 'Walk-in Customer') {
+        const newLedgerDoc = {
+          name: cleanCustomerName,
+          nameBn: '',
+          phone: cleanCustomerPhone,
+          address: '',
+          totalDue: total,
+          totalPaid: cleanPaid,
+          balanceDue: dueAmount,
+          entries: newEntries,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        const insertedLedger = await ledgerCol.insertOne(newLedgerDoc);
+        await saleCollection.updateOne(
+          { _id: res.insertedId },
+          { $set: { ledgerCustomerId: String(insertedLedger.insertedId) } }
+        );
+        ledgerUpdated = true;
+      }
+    }
+
     revalidatePath('/dashboard');
     revalidatePath('/pos');
     revalidatePath('/product');
@@ -83,7 +168,10 @@ export const createSale = async ({
 
     return {
       ok: true,
-      message: 'Sale completed!',
+      message: ledgerUpdated && dueAmount > 0
+        ? `বিক্রি সম্পন্ন! ৳${dueAmount.toFixed(2)} হালখাতায় বাকি যোগ হয়েছে।`
+        : 'Sale completed!',
+      ledgerUpdated,
       sale: JSON.parse(JSON.stringify({ ...saleDoc, _id: res.insertedId })),
     };
   } catch (error) {

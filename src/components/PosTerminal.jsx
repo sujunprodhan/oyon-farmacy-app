@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { FaEdit, FaPrint, FaSearch, FaShoppingCart } from 'react-icons/fa';
+import { FaEdit, FaPrint, FaSearch, FaShoppingCart, FaTrash } from 'react-icons/fa';
 import { searchProducts } from '@/actions/server/product';
 import { createSale, updateSale } from '@/actions/server/sale';
 import AvatarCircle from '@/components/ui/AvatarCircle';
+import CustomerPicker from '@/components/CustomerPicker';
 import { useToast } from '@/components/ui/ToastProvider';
 import { playAddBeep, playSuccessSound } from '@/lib/posSound';
 import { printCustomerInvoice } from '@/lib/printInvoice';
@@ -13,6 +14,7 @@ import { printCustomerInvoice } from '@/lib/printInvoice';
 const PosTerminal = ({
   initialMedicines = [],
   staffList = [],
+  ledgerCustomers = [],
   currentUser = null,
   shopName = 'Oyon Pharmacy',
 }) => {
@@ -22,6 +24,7 @@ const PosTerminal = ({
   const [cart, setCart] = useState([]);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [ledgerCustomerId, setLedgerCustomerId] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [paidInput, setPaidInput] = useState('');
   const [selectedCashierId, setSelectedCashierId] = useState(
@@ -91,7 +94,7 @@ const PosTerminal = ({
           productId: med._id,
           name: med.name,
           price: Number(med.price ?? 0),
-          qty: 1,
+          qty: 0,
           maxStock: availableStock,
         },
       ];
@@ -104,13 +107,33 @@ const PosTerminal = ({
         .map((item) => {
           if (item.productId !== productId) return item;
           const nextQty = item.qty + delta;
-          if (nextQty <= 0) return null;
+          if (nextQty < 0) return null;
           if (nextQty > item.maxStock) return item;
           return { ...item, qty: nextQty };
         })
         .filter(Boolean)
     );
   };
+
+  const removeFromCart = (productId) => {
+    setCart((prev) => prev.filter((item) => item.productId !== productId));
+  };
+
+  const setQtyValue = (productId, rawValue) => {
+    setCart((prev) =>
+      prev.map((item) => {
+        if (item.productId !== productId) return item;
+        const parsed = Math.floor(Number(rawValue) || 0);
+        const nextQty = Math.min(item.maxStock, Math.max(0, parsed));
+        if (parsed > item.maxStock) {
+          toast.error('স্টক সীমিত', `${item.name} এর স্টক আছে মাত্র ${item.maxStock} টি।`);
+        }
+        return { ...item, qty: nextQty };
+      })
+    );
+  };
+
+  const soldItems = cart.filter((item) => Number(item.qty) > 0);
 
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
   const discountPercent = Math.min(100, Math.max(0, Number(discount) || 0));
@@ -158,6 +181,7 @@ const PosTerminal = ({
     setCart([]);
     setCustomerName('');
     setCustomerPhone('');
+    setLedgerCustomerId('');
     setPaidInput('');
     setDiscount(0);
     setMessage('');
@@ -165,13 +189,23 @@ const PosTerminal = ({
 
   const handleCheckout = async () => {
     if (cart.length === 0) return;
+    if (soldItems.length === 0) {
+      setConfirmOpen(false);
+      toast.error('পরিমাণ দিন', 'অন্তত একটি ওষুধের পরিমাণ ০ এর বেশি দিন।');
+      return;
+    }
+    if (!editingInvoiceId && dueAmount > 0 && !customerName.trim()) {
+      setConfirmOpen(false);
+      toast.error('কাস্টমার দিন', 'বাকি রাখতে কাস্টমারের নাম দিন বা লিস্ট থেকে বাছুন।');
+      return;
+    }
     setLoading(true);
     setMessage('');
 
     if (editingInvoiceId && lastInvoice) {
       const res = await updateSale({
         saleId: editingInvoiceId,
-        items: cart,
+        items: soldItems,
         customerName,
         discount: cleanDiscount,
         paymentMethod,
@@ -210,9 +244,10 @@ const PosTerminal = ({
     }
 
     const res = await createSale({
-      items: cart,
+      items: soldItems,
       customerName,
       customerPhone,
+      ledgerCustomerId,
       discount: cleanDiscount,
       paidAmount: paidInput === '' ? total : effectivePaid,
       paymentMethod,
@@ -244,6 +279,7 @@ const PosTerminal = ({
     setCart([]);
     setCustomerName('');
     setCustomerPhone('');
+    setLedgerCustomerId('');
     setPaidInput('');
     setDiscount(0);
     setMessage('Sale completed! Invoice generated.');
@@ -421,19 +457,16 @@ const PosTerminal = ({
                   </div>
                 </div>
               )}
-              <input
-                type="text"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Customer Name (optional)"
-                className="input input-bordered input-sm w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-lg"
-              />
-              <input
-                type="tel"
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                placeholder="Customer Phone (for Due tracking)"
-                className="input input-bordered input-sm w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-lg"
+              <CustomerPicker
+                customers={ledgerCustomers}
+                name={customerName}
+                phone={customerPhone}
+                ledgerCustomerId={ledgerCustomerId}
+                onChange={({ name, phone, ledgerCustomerId: lid }) => {
+                  setCustomerName(name);
+                  setCustomerPhone(phone);
+                  setLedgerCustomerId(lid);
+                }}
               />
               <select
                 value={paymentMethod}
@@ -460,7 +493,7 @@ const PosTerminal = ({
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-white truncate">{item.name}</p>
                       <p className="text-xs text-white/60">
-                        ৳{item.price} × {item.qty} = ৳{item.price * item.qty}
+                        ৳{item.price} × {item.qty} = ৳{(item.price * item.qty).toFixed(2)}
                       </p>
                     </div>
                     <div className="flex items-center gap-1">
@@ -471,13 +504,29 @@ const PosTerminal = ({
                       >
                         -
                       </button>
-                      <span className="w-6 text-center font-semibold text-white">{item.qty}</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={item.maxStock}
+                        value={item.qty}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => setQtyValue(item.productId, e.target.value)}
+                        className="input input-bordered input-xs w-14 text-center font-semibold bg-[#0E0C1D] border-white/15 text-white focus:border-[#8C85FF] focus:outline-none rounded-lg px-1"
+                      />
                       <button
                         type="button"
                         onClick={() => updateQty(item.productId, 1)}
                         className="btn btn-xs bg-[#0E0C1D] text-white border-white/15 hover:border-[#8C85FF]"
                       >
                         +
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(item.productId)}
+                        title="ইনভয়েস থেকে সরান"
+                        className="btn btn-xs bg-rose-500/15 hover:bg-rose-500 text-rose-300 hover:text-white border-none ml-0.5"
+                      >
+                        <FaTrash size={10} />
                       </button>
                     </div>
                   </div>

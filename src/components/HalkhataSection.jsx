@@ -18,6 +18,7 @@ import {
   deleteLedgerCustomer,
 } from '@/actions/server/ledger';
 import { useToast } from '@/components/ui/ToastProvider';
+import { matchesBilingual } from '@/lib/banglaSearch';
 
 const escapeHtml = (str = '') =>
   String(str)
@@ -64,18 +65,11 @@ const HalkhataSection = ({ initialLedgers = [], shopName = 'Oyon Pharmacy' }) =>
   }, [ledgers]);
 
   const filteredLedgers = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return ledgers.filter((c) => {
       const bal = Number(c.balanceDue || 0);
       if (filterMode === 'due' && bal <= 0) return false;
       if (filterMode === 'cleared' && bal > 0) return false;
-      if (!q) return true;
-      return (
-        c.name?.toLowerCase().includes(q) ||
-        c.nameBn?.toLowerCase().includes(q) ||
-        c.phone?.toLowerCase().includes(q) ||
-        c.address?.toLowerCase().includes(q)
-      );
+      return matchesBilingual(search, c.name, c.nameBn, c.phone, c.address);
     });
   }, [ledgers, search, filterMode]);
 
@@ -340,7 +334,7 @@ const HalkhataSection = ({ initialLedgers = [], shopName = 'Oyon Pharmacy' }) =>
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="নাম, ফোন বা ঠিকানা দিয়ে খুঁজুন..."
+                placeholder="নাম (বাংলা/English), ফোন বা ঠিকানা..."
                 className="input input-bordered input-sm w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 pl-8 rounded-lg"
               />
             </div>

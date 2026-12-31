@@ -4,6 +4,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
 import { getStaffList } from '@/actions/server/auth';
 import { getShopEmployees } from '@/actions/server/employee';
+import { getCustomerLedgers } from '@/actions/server/ledger';
 import { getProduct } from '@/actions/server/product';
 import StockMedicinesClient from '@/components/StockMedicinesClient';
 import { DashboardSkeleton } from '@/components/ui/Skeleton';
@@ -22,10 +23,11 @@ async function StockContent() {
     redirect('/dashboard');
   }
 
-  const [products, shopEmployees, userStaff] = await Promise.all([
+  const [products, shopEmployees, userStaff, ledgerCustomers] = await Promise.all([
     getProduct({ limit: 120, onlyShop: true }),
     getShopEmployees(),
     getStaffList(),
+    getCustomerLedgers(),
   ]);
 
   const combinedStaff = [...(shopEmployees || []), ...(userStaff || [])];
@@ -34,6 +36,7 @@ async function StockContent() {
     <StockMedicinesClient
       initialMedicines={products || []}
       staffList={combinedStaff}
+      ledgerCustomers={ledgerCustomers || []}
       currentUser={session.user}
       shopName={session.user.shopName || 'Oyon Pharmacy'}
     />

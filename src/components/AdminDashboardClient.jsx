@@ -42,6 +42,7 @@ import { getAllChatThreads, sendChatMessage } from '@/actions/server/chat';
 import { searchProducts } from '@/actions/server/product';
 import { updateHomeDeliveryOrderStatus } from '@/actions/server/order';
 import { recordDuePayment } from '@/actions/server/sale';
+import { matchesBilingual } from '@/lib/banglaSearch';
 import AdminSalesCharts from '@/components/AdminSalesCharts';
 import HalkhataSection from '@/components/HalkhataSection';
 import AvatarCircle from '@/components/ui/AvatarCircle';
@@ -203,19 +204,13 @@ const AdminDashboardClient = ({
   }, [sales]);
 
   const filteredDueSales = useMemo(() => {
-    const q = dueSearch.trim().toLowerCase();
     return sales.filter((s) => {
       const t = Number(s.total ?? 0);
       const p = s.paidAmount !== undefined ? Number(s.paidAmount) : t;
       const d = Math.max(0, t - p);
       if (dueFilter === 'due' && d <= 0) return false;
       if (dueFilter === 'paid' && d > 0) return false;
-      if (!q) return true;
-      return (
-        s.customerName?.toLowerCase().includes(q) ||
-        s.customerPhone?.toLowerCase().includes(q) ||
-        s.invoiceNo?.toLowerCase().includes(q)
-      );
+      return matchesBilingual(dueSearch, s.customerName, s.customerPhone, s.invoiceNo);
     });
   }, [sales, dueSearch, dueFilter]);
 

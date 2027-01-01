@@ -26,6 +26,7 @@ import {
   getStockStatusBangla,
   getUnitBangla,
 } from '@/lib/medicineBangla';
+import { formatExpiryMonth, normalizeExpiryMonth } from '@/lib/expiryFormat';
 
 const PAGE_SIZE = 60;
 
@@ -44,7 +45,10 @@ const MedicinesCatalog = ({ shopMedicines = [], initialTotal = 0, catalogMeta })
   const [selectedMedicine, setSelectedMedicine] = useState(null);
 
   const [myPrice, setMyPrice] = useState('');
+  const [myPackSize, setMyPackSize] = useState('1');
+  const [myBoxPrice, setMyBoxPrice] = useState('');
   const [myStock, setMyStock] = useState('');
+  const [myBatchNo, setMyBatchNo] = useState('');
   const [myExpiry, setMyExpiry] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -112,14 +116,17 @@ const MedicinesCatalog = ({ shopMedicines = [], initialTotal = 0, catalogMeta })
   const openMedicineModal = (med) => {
     setSelectedMedicine(med);
     setMyPrice(med.price !== undefined && med.price !== null ? String(med.price) : '0');
+    setMyPackSize(med.packSize ? String(med.packSize) : '1');
+    setMyBoxPrice(med.boxPrice ? String(med.boxPrice) : '');
     setMyStock(med.stock !== undefined && med.stock !== null ? String(med.stock) : '0');
-    setMyExpiry(med.expiryDate || '');
+    setMyBatchNo(med.batchNo || '');
+    setMyExpiry(normalizeExpiryMonth(med.expiryDate || ''));
   };
 
   const setExpiryOffsetMonths = (months) => {
     const d = new Date();
     d.setMonth(d.getMonth() + months);
-    setMyExpiry(d.toISOString().slice(0, 10));
+    setMyExpiry(d.toISOString().slice(0, 7));
   };
 
   const handleUpdateInModal = async (e) => {
@@ -134,8 +141,11 @@ const MedicinesCatalog = ({ shopMedicines = [], initialTotal = 0, catalogMeta })
       mg: selectedMedicine.mg || '',
       unit: selectedMedicine.unit || 'Pcs',
       price: myPrice,
+      packSize: myPackSize,
+      boxPrice: myBoxPrice,
       stock: myStock,
-      expiryDate: myExpiry,
+      batchNo: myBatchNo,
+      expiryDate: normalizeExpiryMonth(myExpiry),
     });
     setSaving(false);
     if (!res.ok) {
@@ -302,10 +312,16 @@ const MedicinesCatalog = ({ shopMedicines = [], initialTotal = 0, catalogMeta })
                           {med.companyName}
                         </p>
                       )}
+                      {med.batchNo && (
+                        <p>
+                          <span className="font-semibold text-white/90">Batch No:</span>{' '}
+                          {med.batchNo}
+                        </p>
+                      )}
                       {med.expiryDate && (
                         <p>
                           <span className="font-semibold text-white/90">Expiry:</span>{' '}
-                          {med.expiryDate}
+                          {formatExpiryMonth(med.expiryDate)}
                         </p>
                       )}
                     </div>
@@ -545,6 +561,38 @@ const MedicinesCatalog = ({ shopMedicines = [], initialTotal = 0, catalogMeta })
                           </div>
                           <div>
                             <label className="block text-[10px] text-white/60 mb-1">
+                              প্যাক সাইজ (১ বক্সে পিস)
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              value={myPackSize}
+                              onChange={(e) => setMyPackSize(e.target.value)}
+                              placeholder="যেমন: 50"
+                              className="input input-bordered input-sm w-full bg-[#17142B] border-white/15 text-white rounded-xl"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] text-white/60 mb-1">
+                              বক্স দাম (Box/TP ৳)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              value={myBoxPrice}
+                              onChange={(e) => setMyBoxPrice(e.target.value)}
+                              placeholder="ঐচ্ছিক"
+                              className="input input-bordered input-sm w-full bg-[#17142B] border-white/15 text-white rounded-xl"
+                            />
+                            {Number(myBoxPrice) > 0 && Number(myPackSize) > 1 && (
+                              <p className="text-[10px] text-emerald-300 mt-1 font-semibold">
+                                ১ পিস: ৳{(Number(myBoxPrice) / Number(myPackSize)).toFixed(2)}
+                              </p>
+                            )}
+                          </div>
+                          <div>
+                            <label className="block text-[10px] text-white/60 mb-1">
                               স্টক সংখ্যা *
                             </label>
                             <input
@@ -558,11 +606,23 @@ const MedicinesCatalog = ({ shopMedicines = [], initialTotal = 0, catalogMeta })
                           </div>
                           <div>
                             <label className="block text-[10px] text-white/60 mb-1">
-                              মেয়াদ (Expiry Date)
+                              ব্যাচ নং (Batch No)
                             </label>
                             <input
-                              type="date"
-                              value={myExpiry}
+                              type="text"
+                              value={myBatchNo}
+                              onChange={(e) => setMyBatchNo(e.target.value)}
+                              placeholder="যেমন: B-2027-01"
+                              className="input input-bordered input-sm w-full bg-[#17142B] border-white/15 text-white placeholder:text-white/35 rounded-xl"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] text-white/60 mb-1">
+                              মেয়াদ (মাস ও বছর)
+                            </label>
+                            <input
+                              type="month"
+                              value={normalizeExpiryMonth(myExpiry)}
                               onChange={(e) => setMyExpiry(e.target.value)}
                               className="input input-bordered input-sm w-full bg-[#17142B] border-white/15 text-white rounded-xl"
                             />

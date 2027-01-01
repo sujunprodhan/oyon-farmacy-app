@@ -48,6 +48,11 @@ import HalkhataSection from '@/components/HalkhataSection';
 import AvatarCircle from '@/components/ui/AvatarCircle';
 import { useToast } from '@/components/ui/ToastProvider';
 import { compressImageToDataUrl } from '@/lib/compressImage';
+import {
+  formatExpiryMonth,
+  getExpiryEndDate,
+  normalizeExpiryMonth,
+} from '@/lib/expiryFormat';
 
 const EMPTY_FORM = {
   name: '',
@@ -57,7 +62,10 @@ const EMPTY_FORM = {
   mg: '',
   unit: 'Pcs',
   price: '',
+  packSize: '1',
+  boxPrice: '',
   stock: '',
+  batchNo: '',
   expiryDate: '',
 };
 
@@ -408,8 +416,11 @@ const AdminDashboardClient = ({
       mg: med.mg || '',
       unit: med.unit || 'Pcs',
       price: String(med.price ?? ''),
+      packSize: String(med.packSize ?? '1'),
+      boxPrice: med.boxPrice ? String(med.boxPrice) : '',
       stock: String(med.stock ?? ''),
-      expiryDate: med.expiryDate || '',
+      batchNo: med.batchNo || '',
+      expiryDate: normalizeExpiryMonth(med.expiryDate || ''),
     });
     setStatusMsg(`Editing "${med.name || med.title}"`);
     jumpTo('sec-add-medicine', 'add-medicine');
@@ -1123,9 +1134,35 @@ const AdminDashboardClient = ({
                 step="0.01"
                 value={form.price}
                 onChange={handleChange}
-                placeholder="Price (৳)"
+                placeholder="Single Piece Price (৳)"
                 className="input input-bordered bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-xl"
               />
+              <input
+                type="number"
+                name="packSize"
+                min={1}
+                value={form.packSize}
+                onChange={handleChange}
+                placeholder="Pack Size (1 বক্সে পিস)"
+                className="input input-bordered bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-xl"
+              />
+              <div className="space-y-1">
+                <input
+                  type="number"
+                  name="boxPrice"
+                  min={0}
+                  step="0.01"
+                  value={form.boxPrice}
+                  onChange={handleChange}
+                  placeholder="Box / Net Price (৳)"
+                  className="input input-bordered w-full bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-xl"
+                />
+                {Number(form.boxPrice) > 0 && Number(form.packSize) > 1 && (
+                  <p className="text-[10px] text-emerald-300 px-1 font-semibold">
+                    ১ পিস কেনা দাম: ৳{(Number(form.boxPrice) / Number(form.packSize)).toFixed(2)}
+                  </p>
+                )}
+              </div>
               <input
                 type="number"
                 name="stock"
@@ -1145,9 +1182,17 @@ const AdminDashboardClient = ({
                 className="input input-bordered bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-xl"
               />
               <input
-                type="date"
+                type="text"
+                name="batchNo"
+                value={form.batchNo}
+                onChange={handleChange}
+                placeholder="Batch No (e.g. B-2026-01)"
+                className="input input-bordered bg-[#0E0C1D] border-white/15 text-white placeholder:text-white/40 focus:border-[#8C85FF] focus:outline-none rounded-xl"
+              />
+              <input
+                type="month"
                 name="expiryDate"
-                value={form.expiryDate}
+                value={normalizeExpiryMonth(form.expiryDate)}
                 onChange={handleChange}
                 className="input input-bordered bg-[#0E0C1D] border-white/15 text-white focus:border-[#8C85FF] focus:outline-none rounded-xl"
               />
@@ -1259,28 +1304,34 @@ const AdminDashboardClient = ({
                           </div>
                         </td>
                         <td className="text-xs">
+                          {med.batchNo && (
+                            <div className="text-[10px] text-[#C4B5FD] font-semibold mb-0.5">
+                              Batch: {med.batchNo}
+                            </div>
+                          )}
                           {med.expiryDate ? (
                             (() => {
                               const today = new Date();
                               today.setHours(0, 0, 0, 0);
-                              const exp = new Date(med.expiryDate);
+                              const exp = getExpiryEndDate(med.expiryDate);
+                              const label = formatExpiryMonth(med.expiryDate);
                               const soon = new Date(today);
                               soon.setDate(today.getDate() + 30);
-                              if (exp < today) {
+                              if (exp && exp < today) {
                                 return (
                                   <span className="badge badge-xs bg-rose-500/20 text-rose-300 border-none font-semibold">
-                                    Expired ({med.expiryDate})
+                                    Expired ({label})
                                   </span>
                                 );
                               }
-                              if (exp <= soon) {
+                              if (exp && exp <= soon) {
                                 return (
                                   <span className="badge badge-xs bg-amber-500/20 text-amber-300 border-none font-semibold">
-                                    Soon ({med.expiryDate})
+                                    Soon ({label})
                                   </span>
                                 );
                               }
-                              return <span className="text-white/65">{med.expiryDate}</span>;
+                              return <span className="text-white/65">{label}</span>;
                             })()
                           ) : (
                             <span className="text-white/45">-</span>
@@ -1396,7 +1447,10 @@ const AdminDashboardClient = ({
                         </td>
                         <td className="text-xs text-white/75">{med.companyName || '-'}</td>
                         <td className="font-semibold text-white">{med.stock ?? 0}</td>
-                        <td className="text-xs font-semibold text-[#A5B4FC]">{med.expiryDate}</td>
+                        <td className="text-xs font-semibold text-[#A5B4FC]">
+                          {med.batchNo ? <div className="text-[10px] text-[#C4B5FD]">Batch: {med.batchNo}</div> : null}
+                          {formatExpiryMonth(med.expiryDate)}
+                        </td>
                         <td>
                           <span
                             className={`badge badge-sm border-none font-semibold ${

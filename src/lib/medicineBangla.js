@@ -1,3 +1,5 @@
+import { formatExpiryMonth, getExpiryEndDate } from '@/lib/expiryFormat';
+
 const CATEGORY_BN = {
   tablet: 'ট্যাবলেট',
   capsule: 'ক্যাপসুল',
@@ -46,20 +48,21 @@ export const getExpiryStatusBangla = (expiryDate) => {
   }
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const exp = new Date(expiryDate);
-  if (Number.isNaN(exp.getTime())) {
-    return { label: expiryDate, tone: 'neutral' };
+  const exp = getExpiryEndDate(expiryDate);
+  const display = formatExpiryMonth(expiryDate) || expiryDate;
+  if (!exp) {
+    return { label: display, tone: 'neutral' };
   }
   const soon = new Date(today);
   soon.setDate(today.getDate() + 30);
 
   if (exp < today) {
-    return { label: `মেয়াদ উত্তীর্ণ (${expiryDate})`, tone: 'expired' };
+    return { label: `মেয়াদ উত্তীর্ণ (${display})`, tone: 'expired' };
   }
   if (exp <= soon) {
-    return { label: `শীঘ্রই মেয়াদ শেষ হবে (${expiryDate})`, tone: 'soon' };
+    return { label: `শীঘ্রই মেয়াদ শেষ হবে (${display})`, tone: 'soon' };
   }
-  return { label: `মেয়াদ ঠিক আছে (${expiryDate})`, tone: 'ok' };
+  return { label: `মেয়াদ ঠিক আছে (${display})`, tone: 'ok' };
 };
 
 export const getStockStatusBangla = (stock) => {

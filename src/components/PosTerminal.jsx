@@ -88,14 +88,23 @@ const PosTerminal = ({
           item.productId === med._id ? { ...item, qty: item.qty + 1 } : item
         );
       }
+      const packSize = Math.max(1, Number(med.packSize) || 1);
+      const piecePrice = Number(med.price ?? 0);
+      const boxPrice =
+        Number(med.boxPrice) > 0 ? Number(med.boxPrice) : Number((piecePrice * packSize).toFixed(2));
       return [
         ...prev,
         {
           productId: med._id,
           name: med.name,
-          price: Number(med.price ?? 0),
+          price: piecePrice,
+          piecePrice,
+          boxPrice,
+          packSize,
+          saleMode: 'piece',
           qty: 0,
           maxStock: availableStock,
+          totalPieceStock: availableStock,
         },
       ];
     });
@@ -117,6 +126,25 @@ const PosTerminal = ({
 
   const removeFromCart = (productId) => {
     setCart((prev) => prev.filter((item) => item.productId !== productId));
+  };
+
+  const toggleSaleMode = (productId, nextMode) => {
+    setCart((prev) =>
+      prev.map((item) => {
+        if (item.productId !== productId || item.saleMode === nextMode) return item;
+        const packSize = Math.max(1, Number(item.packSize) || 1);
+        const totalPieceStock = Number(item.totalPieceStock ?? item.maxStock ?? 0);
+        const nextMax = nextMode === 'box' ? Math.floor(totalPieceStock / packSize) : totalPieceStock;
+        const nextPrice = nextMode === 'box' ? Number(item.boxPrice ?? item.price * packSize) : Number(item.piecePrice ?? item.price);
+        return {
+          ...item,
+          saleMode: nextMode,
+          price: nextPrice,
+          maxStock: nextMax,
+          qty: Math.min(item.qty, nextMax),
+        };
+      })
+    );
   };
 
   const setQtyValue = (productId, rawValue) => {
@@ -492,8 +520,34 @@ const PosTerminal = ({
                   >
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-white truncate">{item.name}</p>
-                      <p className="text-xs text-white/60">
-                        ৳{item.price} × {item.qty} = ৳{(item.price * item.qty).toFixed(2)}
+                      {item.packSize > 1 && (
+                        <div className="flex items-center gap-1 mt-1">
+                          <button
+                            type="button"
+                            onClick={() => toggleSaleMode(item.productId, 'piece')}
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                              item.saleMode !== 'box'
+                                ? 'bg-[#673DE6] text-white'
+                                : 'bg-white/10 text-white/60 hover:text-white'
+                            }`}
+                          >
+                            Piece
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleSaleMode(item.productId, 'box')}
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                              item.saleMode === 'box'
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-white/10 text-white/60 hover:text-white'
+                            }`}
+                          >
+                            Box (×{item.packSize})
+                          </button>
+                        </div>
+                      )}
+                      <p className="text-xs text-white/60 mt-0.5">
+                        ৳{Number(item.price).toFixed(2)} × {item.qty} = ৳{(item.price * item.qty).toFixed(2)}
                       </p>
                     </div>
                     <div className="flex items-center gap-1">

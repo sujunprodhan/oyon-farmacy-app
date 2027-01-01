@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
 import { collection, dbConnect } from '@/lib/dbConnect';
+import { normalizeExpiryMonth } from '@/lib/expiryFormat';
 
 const requireAdmin = async () => {
   const session = await getServerSession(authOptions);
@@ -35,8 +36,12 @@ const parseMedicineFields = (data) => {
       mg: data.mg?.trim() || '',
       unit: data.unit?.trim() || 'Pcs',
       price: numPrice,
+      packSize: Math.max(1, Number(data.packSize) || 1),
+      boxPrice: Math.max(0, Number(data.boxPrice) || 0),
+      bonusQty: Math.max(0, Number(data.bonusQty) || 0),
       stock: numStock,
-      expiryDate: data.expiryDate || '',
+      batchNo: data.batchNo?.trim() || '',
+      expiryDate: normalizeExpiryMonth(data.expiryDate || ''),
     },
   };
 };
@@ -123,8 +128,12 @@ export const bulkImportMedicines = async (items = [], defaultStock = 50) => {
         mg: item.mg?.trim() || '',
         unit: item.unit?.trim() || 'Pcs',
         price: Math.max(0, Number(item.price) || 0),
+        packSize: Math.max(1, Number(item.packSize) || 1),
+        boxPrice: Math.max(0, Number(item.boxPrice) || 0),
+        bonusQty: Math.max(0, Number(item.bonusQty) || 0),
         stock: stockNum,
-        expiryDate: item.expiryDate || '',
+        batchNo: item.batchNo?.trim() || '',
+        expiryDate: normalizeExpiryMonth(item.expiryDate || ''),
         inShop: true,
         addedBy: auth.session.user.id,
         createdAt: new Date(),

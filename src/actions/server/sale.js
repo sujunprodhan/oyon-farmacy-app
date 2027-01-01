@@ -41,9 +41,13 @@ export const createSale = async ({
 
     for (const item of items) {
       if (item.productId && item.productId.length === 24) {
+        const deductQty =
+          item.saleMode === 'box'
+            ? Number(item.qty) * Math.max(1, Number(item.packSize) || 1)
+            : Number(item.qty);
         await productCollection.updateOne(
-          { _id: new ObjectId(item.productId), stock: { $gte: Number(item.qty) } },
-          { $inc: { stock: -Number(item.qty) } }
+          { _id: new ObjectId(item.productId), stock: { $gte: deductQty } },
+          { $inc: { stock: -deductQty } }
         );
       }
     }
@@ -60,10 +64,15 @@ export const createSale = async ({
       paymentMethod,
       items: items.map((item) => ({
         productId: item.productId,
-        name: item.name,
+        name:
+          item.saleMode === 'box'
+            ? `${item.name} (Box ×${Math.max(1, Number(item.packSize) || 1)})`
+            : item.name,
+        saleMode: item.saleMode === 'box' ? 'box' : 'piece',
+        packSize: Math.max(1, Number(item.packSize) || 1),
         price: Number(item.price),
         qty: Number(item.qty),
-        lineTotal: Number(item.price) * Number(item.qty),
+        lineTotal: Number((Number(item.price) * Number(item.qty)).toFixed(2)),
       })),
       subtotal,
       discount: cleanDiscount,
@@ -262,9 +271,13 @@ export const updateSale = async ({
 
     for (const item of items) {
       if (item.productId && item.productId.length === 24) {
+        const deductQty =
+          item.saleMode === 'box'
+            ? Number(item.qty) * Math.max(1, Number(item.packSize) || 1)
+            : Number(item.qty);
         await productCollection.updateOne(
-          { _id: new ObjectId(item.productId), stock: { $gte: Number(item.qty) } },
-          { $inc: { stock: -Number(item.qty) } }
+          { _id: new ObjectId(item.productId), stock: { $gte: deductQty } },
+          { $inc: { stock: -deductQty } }
         );
       }
     }
@@ -284,10 +297,15 @@ export const updateSale = async ({
       paymentMethod,
       items: items.map((item) => ({
         productId: item.productId,
-        name: item.name,
+        name:
+          item.saleMode === 'box'
+            ? `${item.name} (Box ×${Math.max(1, Number(item.packSize) || 1)})`
+            : item.name,
+        saleMode: item.saleMode === 'box' ? 'box' : 'piece',
+        packSize: Math.max(1, Number(item.packSize) || 1),
         price: Number(item.price),
         qty: Number(item.qty),
-        lineTotal: Number(item.price) * Number(item.qty),
+        lineTotal: Number((Number(item.price) * Number(item.qty)).toFixed(2)),
       })),
       subtotal,
       discount: cleanDiscount,

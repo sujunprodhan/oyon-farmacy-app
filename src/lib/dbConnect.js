@@ -12,6 +12,7 @@ export const collection = {
   CHAT: 'chats',
   CHAT_CUSTOMER: 'chat_customers',
   CUSTOMER_LEDGER: 'customer_ledger',
+  PRESCRIPTION: 'prescriptions',
 };
 
 const client = uri

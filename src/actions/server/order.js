@@ -32,6 +32,11 @@ export const createHomeDeliveryOrder = async ({
   cardLast4 = '',
 }) => {
   try {
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return { ok: false, message: 'হোম ডেলিভারি অর্ডার করতে অনুগ্রহ করে আগে লগইন করুন।' };
+    }
+
     const cleanName = customerName?.trim();
     const cleanPhone = phone?.replace(/\s+/g, '').trim();
     const cleanAddress = address?.trim();
@@ -168,7 +173,6 @@ export const createHomeDeliveryOrder = async ({
     const deliveryFee = subtotal >= FREE_DELIVERY_THRESHOLD ? 0 : DELIVERY_FEE;
     const total = subtotal + deliveryFee;
 
-    const session = await getServerSession(authOptions);
     const orderDoc = {
       orderNo: `ORD-${Date.now().toString().slice(-6)}`,
       userId: session?.user?.id || null,

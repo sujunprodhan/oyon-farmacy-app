@@ -45,6 +45,7 @@ import { recordDuePayment } from '@/actions/server/sale';
 import { matchesBilingual } from '@/lib/banglaSearch';
 import AdminSalesCharts from '@/components/AdminSalesCharts';
 import HalkhataSection from '@/components/HalkhataSection';
+import PrescriptionAdminSection from '@/components/PrescriptionAdminSection';
 import AvatarCircle from '@/components/ui/AvatarCircle';
 import { useToast } from '@/components/ui/ToastProvider';
 import { compressImageToDataUrl } from '@/lib/compressImage';
@@ -103,6 +104,7 @@ const AdminDashboardClient = ({
   initialOrders = [],
   initialChats = [],
   initialLedgers = [],
+  initialPrescriptions = [],
 }) => {
   const toast = useToast();
   const { update: updateSession } = useSession();
@@ -675,6 +677,7 @@ const AdminDashboardClient = ({
     { key: 'expired', label: 'Expired & Expiring', target: 'sec-expired', icon: FaClock },
     { key: 'employees', label: 'Shop Employees', target: 'sec-employees', icon: FaUserTie },
     { key: 'orders', label: 'Home Delivery Orders', target: 'sec-orders', icon: FaTruck },
+    { key: 'prescriptions', label: 'Prescription Orders', target: 'sec-prescriptions', icon: FaBoxOpen },
     { key: 'chats', label: 'Customer Live Chat', target: 'sec-chats', icon: FaComments },
     { key: 'invoices', label: 'Sold Invoices', target: 'sec-invoices', icon: FaReceipt },
     { key: 'dues', label: 'Due & Paid হিসাব', target: 'sec-dues', icon: FaFileInvoiceDollar },
@@ -1597,6 +1600,8 @@ const AdminDashboardClient = ({
               </table>
             </div>
           </div>
+
+          <PrescriptionAdminSection initialPrescriptions={initialPrescriptions} />
 
           <HalkhataSection
             initialLedgers={initialLedgers}

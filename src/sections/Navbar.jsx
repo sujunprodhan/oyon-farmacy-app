@@ -13,6 +13,7 @@ import {
   FaUserShield,
 } from 'react-icons/fa';
 import { getAllChatThreads } from '@/actions/server/chat';
+import { getPendingPrescriptions } from '@/actions/server/prescription';
 import BrandLogo from '@/components/BrandLogo';
 import AvatarCircle from '@/components/ui/AvatarCircle';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -26,39 +27,57 @@ const Navbar = () => {
   const toast = useToast();
   const isAdmin = session?.user?.role === 'admin';
   const [unreadThreads, setUnreadThreads] = useState([]);
+  const [pendingPrescriptions, setPendingPrescriptions] = useState([]);
   const prevUnreadCountRef = useRef(0);
+  const prevRxCountRef = useRef(0);
 
   useEffect(() => {
     if (!isAdmin) return;
     let active = true;
 
     const loadUnread = async () => {
-      const threads = await getAllChatThreads();
-      if (!active || !Array.isArray(threads)) return;
-      const pending = threads.filter((t) => {
-        const last = t.messages?.[t.messages.length - 1];
-        return last && last.senderRole === 'customer';
-      });
-      if (pending.length > prevUnreadCountRef.current && prevUnreadCountRef.current >= 0) {
-        if (pending.length > 0 && prevUnreadCountRef.current !== pending.length) {
+      const [threads, rxList] = await Promise.all([
+        getAllChatThreads(),
+        getPendingPrescriptions(),
+      ]);
+      if (!active) return;
+
+      if (Array.isArray(threads)) {
+        const pending = threads.filter((t) => {
+          const last = t.messages?.[t.messages.length - 1];
+          return last && last.senderRole === 'customer';
+        });
+        if (pending.length > prevUnreadCountRef.current && pending.length > 0) {
           playNotificationSound();
         }
+        prevUnreadCountRef.current = pending.length;
+        setUnreadThreads(pending);
       }
-      prevUnreadCountRef.current = pending.length;
-      setUnreadThreads(pending);
+
+      if (Array.isArray(rxList)) {
+        if (rxList.length > prevRxCountRef.current && rxList.length > 0) {
+          playNotificationSound();
+        }
+        prevRxCountRef.current = rxList.length;
+        setPendingPrescriptions(rxList);
+      }
     };
 
     loadUnread();
     const timer = setInterval(loadUnread, 15000);
     const onReplied = () => loadUnread();
     window.addEventListener('oyon-chat-replied', onReplied);
+    window.addEventListener('oyon-prescription-updated', onReplied);
 
     return () => {
       active = false;
       clearInterval(timer);
       window.removeEventListener('oyon-chat-replied', onReplied);
+      window.removeEventListener('oyon-prescription-updated', onReplied);
     };
   }, [isAdmin]);
+
+  const totalAlerts = unreadThreads.length + pendingPrescriptions.length;
 
   const handleLogout = async () => {
     await signOut({ redirect: false });
@@ -70,6 +89,7 @@ const Navbar = () => {
   const navItems = [
     { name: 'Home', href: '/' },
     { name: 'Medicines', href: '/product' },
+    { name: 'Upload Prescription', href: '/prescription' },
     ...(session?.user?.role === 'admin'
       ? [
           { name: 'Stock Medicines', href: '/stock' },
@@ -120,9 +140,9 @@ const Navbar = () => {
                 className="btn btn-ghost btn-sm btn-circle relative text-white hover:bg-white/10"
               >
                 <FaBell size={16} />
-                {unreadThreads.length > 0 && (
+                {totalAlerts > 0 && (
                   <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow">
-                    {unreadThreads.length}
+                    {totalAlerts}
                   </span>
                 )}
               </div>
@@ -132,18 +152,37 @@ const Navbar = () => {
                 className="dropdown-content bg-[#1B1734] rounded-2xl z-30 mt-3 w-72 p-3 shadow-2xl border border-white/10 text-white space-y-2"
               >
                 <div className="flex items-center justify-between pb-2 border-b border-white/10">
-                  <span className="text-xs font-bold">Customer Messages</span>
+                  <span className="text-xs font-bold">Notifications</span>
                   <span className="badge badge-xs bg-[#673DE6] text-white border-none">
-                    {unreadThreads.length} Unread
+                    {totalAlerts} New
                   </span>
                 </div>
 
-                {unreadThreads.length === 0 ? (
+                {totalAlerts === 0 ? (
                   <p className="text-xs text-white/55 text-center py-4">
-                    কোনো নতুন মেসেজ নেই।
+                    কোনো নতুন নোটিফিকেশন নেই।
                   </p>
                 ) : (
-                  <div className="max-h-64 overflow-y-auto space-y-1.5">
+                  <div className="max-h-72 overflow-y-auto space-y-1.5">
+                    {pendingPrescriptions.map((rx) => (
+                      <Link
+                        key={rx._id}
+                        href="/dashboard#sec-prescriptions"
+                        className="block rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 p-2.5 transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-amber-300 truncate">
+                            প্রেসক্রিপশন: {rx.orderNo}
+                          </span>
+                          <span className="text-[10px] text-white/60 shrink-0">
+                            {rx.phone}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-white/85 truncate mt-0.5">
+                          {rx.customerName} — {rx.address}
+                        </p>
+                      </Link>
+                    ))}
                     {unreadThreads.map((t) => {
                       const lastMsg = t.messages?.[t.messages.length - 1];
                       return (

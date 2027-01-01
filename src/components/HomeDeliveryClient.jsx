@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSession } from 'next-auth/react';
 import {
   FaCheckCircle,
   FaCreditCard,
@@ -10,6 +11,7 @@ import {
   FaMobileAlt,
   FaSearch,
   FaShoppingBag,
+  FaTrash,
   FaTruck,
   FaWhatsapp,
 } from 'react-icons/fa';
@@ -51,6 +53,7 @@ const PAYMENT_OPTIONS = [
 const WHATSAPP_NUMBER = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '8801711191200';
 
 const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
+  const { data: session } = useSession();
   const toast = useToast();
 
   const initialCart = useMemo(() => {
@@ -118,12 +121,22 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
   }, [initialMedicines, searchedMedicines]);
 
   const addToCart = (med) => {
+    if (!session?.user) {
+      toast.error('লগইন প্রয়োজন', 'ওষুধ কার্টে যোগ করতে অনুগ্রহ করে আগে লগইন করুন।');
+      return;
+    }
     const stock = Number(med.stock ?? 0);
-    if (stock <= 0) return;
+    if (stock <= 0) {
+      toast.error('স্টক শেষ', 'এই ওষুধটি বর্তমানে স্টকে নেই।');
+      return;
+    }
     setCart((prev) => {
       const existing = prev.find((i) => i.productId === med._id);
       if (existing) {
-        if (existing.qty >= stock) return prev;
+        if (existing.qty >= stock) {
+          toast.error('স্টক সীমিত', `${med.name || med.title} এর স্টক আছে ${stock} টি।`);
+          return prev;
+        }
         return prev.map((i) => (i.productId === med._id ? { ...i, qty: i.qty + 1 } : i));
       }
       return [
@@ -138,6 +151,7 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
         },
       ];
     });
+    toast.success('কার্টে যোগ হয়েছে', `${med.name || med.title}`);
   };
 
   const updateQty = (productId, delta) => {
@@ -152,6 +166,25 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
         })
         .filter(Boolean)
     );
+  };
+
+  const setQtyValue = (productId, rawValue) => {
+    setCart((prev) =>
+      prev.map((item) => {
+        if (item.productId !== productId) return item;
+        const parsed = Math.floor(Number(rawValue) || 0);
+        const nextQty = Math.min(item.maxStock, Math.max(1, parsed));
+        if (parsed > item.maxStock) {
+          toast.error('স্টক সীমিত', `${item.name} এর স্টক আছে মাত্র ${item.maxStock} টি।`);
+        }
+        return { ...item, qty: nextQty };
+      })
+    );
+  };
+
+  const removeFromCart = (productId) => {
+    setCart((prev) => prev.filter((item) => item.productId !== productId));
+    toast.info('বাদ দেওয়া হয়েছে', 'ওষুধটি কার্ট থেকে সরানো হয়েছে।');
   };
 
   const subtotal = cart.reduce((sum, i) => sum + i.price * i.qty, 0);
@@ -446,7 +479,8 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
                           {item.name} {item.mg ? `(${item.mg})` : ''}
                         </p>
                         <p className="text-white/60">
-                          ৳{item.price} × {item.qty} = ৳{item.price * item.qty}
+                          ৳{Number(item.price).toFixed(2)} × {item.qty} = ৳
+                          {(item.price * item.qty).toFixed(2)}
                         </p>
                       </div>
                       <div className="flex items-center gap-1">
@@ -457,13 +491,29 @@ const HomeDeliveryClient = ({ initialMedicines = [], preselectedId = '' }) => {
                         >
                           -
                         </button>
-                        <span className="w-6 text-center font-bold">{item.qty}</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={item.maxStock}
+                          value={item.qty}
+                          onFocus={(e) => e.target.select()}
+                          onChange={(e) => setQtyValue(item.productId, e.target.value)}
+                          className="input input-bordered input-xs w-12 text-center font-bold bg-[#0E0C1D] border-white/15 text-white rounded-lg px-1"
+                        />
                         <button
                           type="button"
                           onClick={() => updateQty(item.productId, 1)}
                           className="btn btn-xs bg-[#0E0C1D] text-white border-white/15"
                         >
                           +
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeFromCart(item.productId)}
+                          title="কার্ট থেকে বাদ দিন"
+                          className="btn btn-xs bg-rose-500/15 hover:bg-rose-500 text-rose-300 hover:text-white border-none ml-0.5"
+                        >
+                          <FaTrash size={10} />
                         </button>
                       </div>
                     </div>

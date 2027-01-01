@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   FaBook,
   FaMapMarkerAlt,
@@ -9,13 +9,16 @@ import {
   FaPlus,
   FaPrint,
   FaSearch,
+  FaSyncAlt,
   FaTrash,
   FaUserPlus,
+  FaWhatsapp,
 } from 'react-icons/fa';
 import {
   addLedgerCustomer,
   addLedgerTransaction,
   deleteLedgerCustomer,
+  getCustomerLedgers,
 } from '@/actions/server/ledger';
 import { useToast } from '@/components/ui/ToastProvider';
 import { matchesBilingual } from '@/lib/banglaSearch';
@@ -33,6 +36,37 @@ const HalkhataSection = ({ initialLedgers = [], shopName = 'Oyon Pharmacy' }) =>
   const [selectedId, setSelectedId] = useState(initialLedgers[0]?._id || '');
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState('all');
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refreshLedgers = async () => {
+    setRefreshing(true);
+    try {
+      const fresh = await getCustomerLedgers();
+      if (Array.isArray(fresh)) {
+        setLedgers(fresh);
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    const loadLatest = async () => {
+      const fresh = await getCustomerLedgers();
+      if (active && Array.isArray(fresh)) {
+        setLedgers(fresh);
+      }
+    };
+    const timer = setTimeout(loadLatest, 0);
+    const onFocus = () => loadLatest();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
 
   // Add customer form
   const [custName, setCustName] = useState('');
@@ -147,6 +181,38 @@ const HalkhataSection = ({ initialLedgers = [], shopName = 'Oyon Pharmacy' }) =>
     toast.info('Removed', `${c.name} হালখাতা থেকে সরানো হয়েছে।`);
   };
 
+  const buildWhatsappLink = (customer) => {
+    const digits = String(customer?.phone || '').replace(/\D/g, '');
+    if (!digits) return '';
+    const waNum = digits.startsWith('880')
+      ? digits
+      : digits.startsWith('0')
+        ? `88${digits}`
+        : `880${digits}`;
+    const recentItems = (customer.entries || [])
+      .filter((e) => Array.isArray(e.items) && e.items.length > 0)
+      .slice(0, 3)
+      .map(
+        (e) =>
+          `• ${e.date}: ${e.items.map((it) => `${it.name} ×${it.qty}`).join(', ')} (৳${Number(e.amount).toFixed(0)})`
+      )
+      .join('\n');
+
+    const msg = [
+      `আসসালামু আলাইকুম ${customer.name},`,
+      `${shopName} থেকে আপনার হিসাব বিবরণী:`,
+      `মোট বাকি: ৳${Number(customer.totalDue || 0).toFixed(2)}`,
+      `মোট পরিশোধ: ৳${Number(customer.totalPaid || 0).toFixed(2)}`,
+      `বর্তমান বাকি: ৳${Number(customer.balanceDue || 0).toFixed(2)}`,
+      recentItems ? `\nসাম্প্রতিক অর্ডার:\n${recentItems}` : '',
+      '\nধন্যবাদ।',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    return `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`;
+  };
+
   const handlePrintHalkhata = (customer) => {
     if (!customer) return;
     const win = window.open('', '_blank', 'width=860,height=720');
@@ -156,12 +222,21 @@ const HalkhataSection = ({ initialLedgers = [], shopName = 'Oyon Pharmacy' }) =>
     }
 
     const rowsHtml = (customer.entries || [])
-      .map(
-        (ent, idx) => `
+      .map((ent, idx) => {
+        const itemsHtml =
+          Array.isArray(ent.items) && ent.items.length > 0
+            ? `<div style="margin-top:3px;font-size:11px;color:#4b5563;">${ent.items
+                .map(
+                  (it) =>
+                    `• ${escapeHtml(it.name)} ×${Number(it.qty)} (৳${Number(it.lineTotal ?? it.price * it.qty).toFixed(2)})`
+                )
+                .join('<br/>')}</div>`
+            : '';
+        return `
         <tr>
           <td>${idx + 1}</td>
           <td>${escapeHtml(ent.date || '')}</td>
-          <td>${escapeHtml(ent.note || (ent.type === 'payment' ? 'Paid' : 'Due'))}</td>
+          <td>${escapeHtml(ent.note || (ent.type === 'payment' ? 'Paid' : 'Due'))}${itemsHtml}</td>
           <td style="text-align:right;color:#b45309;font-weight:600;">
             ${ent.type === 'due' ? `৳${Number(ent.amount).toFixed(2)}` : '-'}
           </td>
@@ -169,8 +244,8 @@ const HalkhataSection = ({ initialLedgers = [], shopName = 'Oyon Pharmacy' }) =>
             ${ent.type === 'payment' ? `৳${Number(ent.amount).toFixed(2)}` : '-'}
           </td>
         </tr>
-      `
-      )
+      `;
+      })
       .join('');
 
     win.document.write(`
@@ -267,6 +342,15 @@ const HalkhataSection = ({ initialLedgers = [], shopName = 'Oyon Pharmacy' }) =>
             </p>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={refreshLedgers}
+          disabled={refreshing}
+          className="btn btn-xs bg-white/10 hover:bg-white/20 text-white border-none rounded-lg gap-1.5 self-start lg:self-auto"
+        >
+          <FaSyncAlt size={10} className={refreshing ? 'animate-spin' : ''} />
+          {refreshing ? 'আপডেট হচ্ছে...' : 'রিফ্রেশ'}
+        </button>
       </div>
 
       {/* Add Customer Form */}
@@ -439,14 +523,25 @@ const HalkhataSection = ({ initialLedgers = [], shopName = 'Oyon Pharmacy' }) =>
                     </span>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  {selectedCustomer.phone && (
+                    <a
+                      href={buildWhatsappLink(selectedCustomer)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-xs bg-emerald-600 hover:bg-emerald-500 text-white border-none rounded-lg font-semibold px-3"
+                    >
+                      <FaWhatsapp size={12} />
+                      WhatsApp
+                    </a>
+                  )}
                   <button
                     type="button"
                     onClick={() => handlePrintHalkhata(selectedCustomer)}
                     className="btn btn-xs bg-white text-[#2F1C6A] hover:bg-[#F4F5FF] border-none rounded-lg font-semibold px-3"
                   >
                     <FaPrint size={11} />
-                    হালখাতা প্রিন্ট
+                    PDF / প্রিন্ট
                   </button>
                   <button
                     type="button"
@@ -548,8 +643,20 @@ const HalkhataSection = ({ initialLedgers = [], shopName = 'Oyon Pharmacy' }) =>
                     ) : (
                       selectedCustomer.entries.map((ent) => (
                         <tr key={ent.id} className="border-white/10">
-                          <td className="text-white/75 whitespace-nowrap">{ent.date}</td>
-                          <td>{ent.note}</td>
+                          <td className="text-white/75 whitespace-nowrap align-top">{ent.date}</td>
+                          <td>
+                            <div>{ent.note}</div>
+                            {Array.isArray(ent.items) && ent.items.length > 0 && (
+                              <ul className="mt-1 space-y-0.5 text-[10px] text-[#C4B5FD]">
+                                {ent.items.map((it, idx) => (
+                                  <li key={`${ent.id}_i_${idx}`}>
+                                    • {it.name} ×{it.qty} = ৳
+                                    {Number(it.lineTotal ?? it.price * it.qty).toFixed(2)}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </td>
                           <td className="text-right text-amber-300 font-semibold">
                             {ent.type === 'due' ? `৳${Number(ent.amount).toFixed(2)}` : '-'}
                           </td>

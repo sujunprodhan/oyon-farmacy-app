@@ -108,12 +108,22 @@ export const createSale = async ({
           createdAt: new Date(),
         });
       }
+      const itemSummary = saleDoc.items
+        .map((it) => `${it.name} ×${it.qty}`)
+        .join(', ');
       newEntries.push({
         id: `ent_${ts}_d`,
         type: 'due',
         date: today,
         amount: total,
-        note: `${invoiceNo} (মোট বিল)`,
+        invoiceNo,
+        items: saleDoc.items.map((it) => ({
+          name: it.name,
+          qty: it.qty,
+          price: it.price,
+          lineTotal: it.lineTotal,
+        })),
+        note: itemSummary ? `${invoiceNo} — ${itemSummary}` : `${invoiceNo} (মোট বিল)`,
         createdAt: new Date(),
       });
 
